@@ -154,6 +154,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Spring Boot 4.2.0** (was 4.1.0; Spring Framework 7.1.0, Spring Batch 6.1, Spring Security 7.2,
+  Spring Data 2026.1, Micrometer 1.18 / Tracing 1.8, Logback 1.6). Aligned with it: Spring Cloud
+  2026.0.0 (config, kubernetes and resilience, which still imported the Boot 3.5 train 2025.0.0),
+  Spring AI 2.1.0, springdoc 3.2.1, OpenTelemetry 1.68.0 with instrumentation 2.34.0.
+- **Version pins that overrode Boot** were removed so modules inherit Boot's versions:
+  `micrometer.version` (metrics), `micrometer-tracing.version` (tracing), `caffeine.version`
+  (cache), `graphql-java.version` (parent), and logging's hard-coded `spring-framework-bom` 7.0.8
+  now follows `${spring-framework.version}`.
+- **CVE floors retired** in adhar-kit-parent because Boot 4.2.0 ships at or above each fixed version
+  (an explicit pin would now downgrade it): Spring Framework, Tomcat, Netty, both Jackson lines,
+  HttpCore5 and the PostgreSQL driver. BouncyCastle, lz4-java, snappy-java (Kafka 4.4 still brings
+  the vulnerable versions), Guava and the Kubernetes client stay pinned.
+- **adhar-kit-docs** moved to Jackson 3 (`tools.jackson`): springdoc 3.2 / swagger-core 3 dropped
+  Jackson 2. `AsyncApiDocument`, `getRoot()` and `OpenApiDiffService.diff(JsonNode, JsonNode)` now
+  use `tools.jackson.databind.JsonNode` — a source change for callers of those methods.
+- **adhar-kit-tracing** — `opentelemetry-exporter-zipkin` is pinned to its final release, 1.64.0
+  (OpenTelemetry stopped publishing it; Boot 4.2 dropped OTel Zipkin export). A new test sends a
+  span through it on the current SDK. Prefer OTLP.
+- **adhar-kit-batch** — moved off APIs Spring Batch 6.1 deprecated for removal (the module builds
+  with `-Werror`): `getInstanceId()` → `getId()`, `getJobExecutionId()` →
+  `getJobExecution().getId()`, `Step.STEP_TYPE_KEY` → `BatchConstants.BATCH_STEP_TYPE`, the
+  `TaskExecutorPartitionHandler(Step, TaskExecutor)` constructor, and a deferred
+  `PagingQueryProvider` instead of `setQueryProvider`. The CSV/JDBC builder helpers still return
+  the builder although 6.1's `beanMapped()`/`fieldSetMapper()`/`delimited()` return stages.
+  Spring Batch 6.1 leaves a step's observation registry `null` when none is set (Micrometer treats
+  it as the no-op registry).
+  The batch tests and test-commons' `RestartScenario` are off them too (`StepExecution(long, String,
+  JobExecution)`, `FlowStep(JobRepository)`, `getJobExecution().getJobParameters()`,
+  `JobRepository.getStepExecution(long)`), so nothing in the build uses an API removed in Batch 7.
+- **adhar-kit-test-commons** — `MockRestServer.create(RestClient.Builder)` added (bind before
+  building the client); `create(RestTemplate)` is deprecated for removal, as Spring Framework 7.1
+  deprecated `RestTemplate`. The module's own tests use `RestClient`.
+- **adhar-kit-parent** — Maven plugins follow Boot 4.2.0. The parent redefined Boot's
+  `maven-{compiler,surefire,failsafe,enforcer,source,javadoc,deploy}-plugin.version` and
+  `versions-maven-plugin.version` at older releases, which overrode Boot's (compiler 3.14.0
+  instead of 3.16.0, surefire/failsafe 3.5.3 instead of 3.6.1, …); they are removed.
+  `native-maven-plugin.version` follows Boot's Native Build Tools (1.1.18, was 1.1.2). Plugins
+  Boot does not manage: JaCoCo 0.8.16 (was 0.8.13, which predates official Java 25 support),
+  release 3.3.1, gpg 3.2.8, central-publishing 0.12.0; the root `release` and `coverage` profiles
+  use the same versions.
+- **Spring Cloud AWS** stays on 4.2.2, the newest release (built against Boot 4.0/4.1). It is
+  verified on Boot 4.2.0 by `S3ResourceSpikeTest` (auto-configuration, `S3Template`, `s3://`
+  resources against RustFS) with every Spring artifact resolving to Boot 4.2.0's versions.
+
+- **Quarkus 4.0.1** (was 3.37.0) — the optional Quarkus integration now builds against the Quarkus
+  4 platform (Java 21+, CDI 5, Vert.x 5, Netty 4.2, Jackson 3). `quarkus.version` is defined once in
+  `adhar-kit-parent` instead of in each of the seven modules that import `quarkus-bom`. Quarkus apps
+  must be on 4.0+; `quarkus-latest` in adhar-kit-rewrite now migrates 3.x apps to 4.0.
+- **adhar-kit-cache** — dropped the `netty-bom` 4.2.15 import that only existed to beat Quarkus 3's
+  Netty 4.1; it now held the module below the parent's Netty 4.2.17 CVE floor.
+- **adhar-kit-starter** — imports `hibernate-platform` ahead of `quarkus-bom`: Quarkus 4 manages
+  `hibernate-models` 1.3 for ORM 8, which would otherwise load against Spring Boot's ORM 7.4.
+
 - **adhar-kit-batch** — remote chunking and OpenLineage emission are not in this kit (design 0025,
   deferred), and the runner is explicit about both. A run with `ADHAR_BATCH_DISTRIBUTION=chunked`
   exits 2 on every pod (manager, worker, indexed) before a step runs, now with the reason
@@ -190,6 +243,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `deprecationDate`.
 
 ### Fixed
+
+- **adhar-kit-batch** — `ControlTotals` failed a correctly recovered restart on Spring Batch 6.1
+  with "N item(s) unaccounted for" (non-retryable): after a non-skippable failure in the
+  item-by-item write scan, 6.1 resumes right after the committed items and reads the rest of the
+  chunk again, but the kit had committed the chunk's full read count. Commits now carry only reads
+  whose outcome is committed; the end-of-step check is unchanged. (Batch 6.0 lost those items on
+  restart instead; 6.1 no longer does, and the test now pins that.)
+- **adhar-kit-logging** — on Spring Boot 4.2 (Logback 1.6) the kit's `logback-spring.xml` would have
+  produced NO appenders: Logback 1.6 no longer evaluates `<if condition="...">` (Janino) and runs
+  neither branch. All 14 conditionals now use `<condition class="...PropertyIsTrueCondition">`
+  (same case-insensitive `"true"` test, no Janino). The Janino dependency is gone (Boot stopped
+  managing it) and `AdharLoggingProperties.janinoAvailable` is deprecated.
+
+- **adhar-kit-starter** — `@Inject AdharFacade` failed in every Quarkus app with
+  `AmbiguousResolutionException`: ArC picked up the Helidon producer and the Micronaut factory
+  method (a scoped method is a producer in ArC) alongside the Quarkus producer. Both are now CDI 5
+  `@Reserve` beans, so the Quarkus producer wins; CDI 4 containers ignore the annotation.
+- **adhar-kit-cache** — `QuarkusCacheAdapter` did not compile against Quarkus (`Cache.get` returns
+  a `Uni`). Rewritten on the backend operations: `put` overwrites instead of being a no-op for an
+  existing key, a miss is no longer cached as `null`, `putIfAbsent` is atomic, per-entry TTL is
+  honoured (with `per-item-expiration=true`), `size` works for Caffeine, and `quarkus-redis-cache`
+  stays optional.
+- **adhar-kit-metrics** — the Prometheus post-processor was conditional on the removed
+  `io.micrometer.prometheus` registry and never registered; it now keys on
+  `io.micrometer.prometheusmetrics`.
+- **adhar-kit-rewrite** — `MigrateToQuarkusLatest` renamed `quarkus.http.port`/`host` to
+  `quarkus.rest.port`/`host`, which do not exist, silently dropping an app's port and host.
 
 - **adhar-kit-batch** — an item a fault-tolerant step skipped in `write` lost its dead letter:
   Spring Batch 6 finds the failing item by writing the chunk again item by item and marks that
@@ -274,6 +354,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   snappy-java 1.1.10.9 (HIGH CVE-2026-108106 and CVE-2026-93451, brought at 1.1.10.7 by
   kafka-clients 4.2.1). adhar-kit-core takes Guava's version from the parent instead of
   declaring its own.
+- **Trivy scan clean** (HIGH/CRITICAL, every jar the modules resolve at compile/runtime scope,
+  optional dependencies included) after these fixes, found by scanning after the Boot 4.2 upgrade:
+  - cache, health, metrics, resilience, starter and logging import `spring-boot-dependencies`
+    ahead of `quarkus-bom`, as tracing already did. The Quarkus BOM had pinned them to Spring
+    Framework 7.0.7 (CRITICAL CVE-2026-47884, -47890, -47892; HIGH CVE-2026-41842, -41845,
+    -41850) and Micrometer 1.16.0 (HIGH CVE-2026-40983, -40984) instead of Boot's 7.1.0 / 1.18.
+    In the starter it also goes ahead of `hibernate-platform`, which manages Micrometer 1.16.0.
+  - graphql-java 26.2 (Boot 4.2.0 manages 26.1): its shaded Guava is 33.8.0-jre, no longer
+    32.1.2-jre (HIGH CVE-2026-102554).
+  - adhar-kit-persistence and the BOM move QueryDSL to OpenFeign's maintained fork
+    (`io.github.openfeign.querydsl` 7.8.x, same `com.querydsl` packages): `com.querydsl`
+    5.1.0 has HIGH CVE-2024-49203 and no fixed release. A service that takes `querydsl-jpa`
+    from the kit BOM changes the groupId (and drops the `jakarta` classifier on querydsl-jpa).
+  - adhar-kit-analytics: opencsv 5.12.0 (commons-beanutils 1.11.0; 1.9.4 had HIGH
+    CVE-2025-48734).
+  - adhar-kit-maven-plugin: handlebars 4.5.8 over openapi-generator's 4.3.1 (HIGH
+    CVE-2026-55760; checked against its handlebars templating engine) and
+    maven-plugin-testing-harness 3.5.1 (test only; 3.3.0 brought plexus-archiver 2.2, HIGH
+    CVE-2023-37460).
+  - Left: `docker-java-transport-zerodep` 3.7.1 (the newest, test classpath only, via
+    Testcontainers) shades httpcore5 5.3.6 (HIGH CVE-2026-54399, -54428). It ships in no
+    service image.
 
 ## [1.0.0] - 2026-04-04
 

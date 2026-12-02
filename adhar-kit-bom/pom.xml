@@ -27,13 +27,14 @@
         <!-- Adhar Kit Version -->
         <adhar-kit.version>0.1.0</adhar-kit.version>
 
-        <!-- Spring Ecosystem - Spring Boot 4.1.0 ships with Spring Framework 7.0.8 -->
+        <!-- Spring Ecosystem - Spring Boot 4.2.0 ships with Spring Framework 7.1.0 -->
         <!-- spring-kafka/spring-amqp, micrometer, jakarta APIs, flyway, liquibase,
              mockito, byte-buddy, awaitility, janino and testcontainers are all
-             managed by the Spring Boot 4.1 BOM - do not override them here. -->
-        <spring-boot.version>4.1.0</spring-boot.version>
-        <spring-framework.version>7.0.8</spring-framework.version>
-        <spring-cloud.version>2025.1.2</spring-cloud.version>
+             managed by the Spring Boot 4.2 BOM - do not override them here. -->
+        <spring-boot.version>4.2.0</spring-boot.version>
+        <spring-framework.version>7.1.0</spring-framework.version>
+        <!-- 2026.0.x is the Spring Cloud train for Spring Boot 4.2 (spring-cloud-build 5.1.0) -->
+        <spring-cloud.version>2026.0.0</spring-cloud.version>
 
         <!-- Code Generation -->
         <lombok.version>edge-SNAPSHOT</lombok.version>
@@ -41,16 +42,19 @@
 
         <!-- Resilience & Observability -->
         <resilience4j.version>2.4.0</resilience4j.version>
-        <opentelemetry.version>1.63.0</opentelemetry.version>
+        <opentelemetry.version>1.68.0</opentelemetry.version>
 
         <!-- Logging -->
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
 
         <!-- Persistence -->
-        <querydsl.version>5.1.0</querydsl.version>
+        <!-- OpenFeign's maintained QueryDSL fork (com.querydsl packages). querydsl-apt's
+             newest release is 7.8; querydsl-jpa has the 7.8.2 patch. -->
+        <openfeign-querydsl.version>7.8.2</openfeign-querydsl.version>
+        <openfeign-querydsl-apt.version>7.8</openfeign-querydsl-apt.version>
 
         <!-- API Documentation -->
-        <springdoc-openapi.version>3.0.3</springdoc-openapi.version>
+        <springdoc-openapi.version>3.2.1</springdoc-openapi.version>
 
         <!-- gRPC -->
         <grpc.version>1.82.0</grpc.version>
@@ -61,7 +65,7 @@
         <kubernetes-client.version>7.7.0</kubernetes-client.version>
 
         <!-- AI Integration -->
-        <spring-ai.version>2.0.0</spring-ai.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
         <langchain4j.version>1.16.3</langchain4j.version>
 
         <!-- Analytics -->
@@ -94,7 +98,7 @@
                 <scope>import</scope>
             </dependency>
 
-            <!-- Testcontainers is managed by the Spring Boot 4.1 BOM (2.x) -->
+            <!-- Testcontainers is managed by the Spring Boot 4.2 BOM (2.x) -->
 
             <!-- ========== ADHAR KIT MODULES ========== -->
 
@@ -333,7 +337,7 @@
                 <scope>import</scope>
             </dependency>
 
-            <!-- Micrometer & Micrometer Tracing are managed by the Spring Boot 4.1 BOM -->
+            <!-- Micrometer & Micrometer Tracing are managed by the Spring Boot 4.2 BOM -->
 
             <!-- OpenTelemetry -->
             <dependency>
@@ -344,11 +348,16 @@
                 <scope>import</scope>
             </dependency>
 
-            <!-- QueryDSL -->
+            <!-- QueryDSL (OpenFeign fork; com.querydsl:querydsl-jpa 5.1.0 has HIGH CVE-2024-49203) -->
             <dependency>
-                <groupId>com.querydsl</groupId>
+                <groupId>io.github.openfeign.querydsl</groupId>
                 <artifactId>querydsl-jpa</artifactId>
-                <version>${querydsl.version}</version>
+                <version>${openfeign-querydsl.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.openfeign.querydsl</groupId>
+                <artifactId>querydsl-apt</artifactId>
+                <version>${openfeign-querydsl-apt.version}</version>
                 <classifier>jakarta</classifier>
             </dependency>
 
@@ -375,7 +384,7 @@
                 <version>${kubernetes-client.version}</version>
             </dependency>
 
-            <!-- Spring AI 2.0 BOM - manages all spring-ai-* artifact versions -->
+            <!-- Spring AI 2.1 BOM - manages all spring-ai-* artifact versions -->
             <dependency>
                 <groupId>org.springframework.ai</groupId>
                 <artifactId>spring-ai-bom</artifactId>
@@ -405,7 +414,8 @@
                 <version>${logstash-logback-encoder.version}</version>
             </dependency>
 
-            <!-- Janino, Byte Buddy and Mockito are managed by the Spring Boot 4.1 BOM -->
+            <!-- Byte Buddy and Mockito are managed by the Spring Boot 4.2 BOM (Janino no longer is:
+                 Logback 1.6 dropped Janino support, and adhar-kit-logging no longer uses it) -->
 
             <!-- WireMock -->
             <dependency>

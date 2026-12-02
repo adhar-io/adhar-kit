@@ -143,7 +143,7 @@ public class PartitionWorker implements PartitionConsumer {
             return;
         }
         log.info("Running partition {} (step execution {}) of execution {}", partition.getStepName(),
-                partition.getId(), partition.getJobExecutionId());
+                partition.getId(), partition.getJobExecution().getId());
         if (!context.podName().isBlank()) {
             // Before it runs: a worker killed from here on leaves a partition the manager can see is orphaned.
             new PartitionOwner(partition.getId(), context.podName(), context.podUid()).writeTo(partition);

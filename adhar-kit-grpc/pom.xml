@@ -76,7 +76,7 @@
 
         <!-- Micrometer (Optional) - per-method call/error/latency metrics and
              in-flight gauges for MetricsServerInterceptor / MetricsClientInterceptor.
-             Version is managed by the Spring Boot 4.1 BOM (spring-boot-starter-parent). -->
+             Version is managed by the Spring Boot 4.2 BOM (spring-boot-starter-parent). -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-core</artifactId>

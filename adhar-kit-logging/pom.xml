@@ -13,26 +13,27 @@
     <artifactId>adhar-kit-logging</artifactId>
     <version>0.1.0</version>
     <name>adhar-kit-logging</name>
-    <description>AdharKit Logging Starter for standardized enterprise logging (Java 25 LTS/Spring Boot 4.0+)</description>
+    <description>AdharKit Logging Starter for standardized enterprise logging (Java 25 LTS/Spring Boot 4.2+)</description>
 
     <properties>
         <java.version>25</java.version>
-        <quarkus.version>3.37.0</quarkus.version>
         <micronaut.version>5.0.2</micronaut.version>
 
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
-        <janino.version>3.1.12</janino.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
-            <!-- Pin Spring Framework to the Spring Boot 4.1.0 line (7.0.8) FIRST so the
-                 Quarkus and Micronaut BOMs below do not drag in Spring 6.x (whose bundled
-                 ASM cannot parse Java 25 bytecode). First-declared wins in dependencyManagement. -->
+            <!-- Spring Boot's versions FIRST, ahead of the Quarkus and Micronaut BOMs (Maven
+                 applies first-declared-wins to imported BOMs, and a module's own imports beat
+                 the ones it inherits). Without it quarkus-bom pinned this module to Spring
+                 Framework 7.0.7 and Micrometer 1.16.0 (HIGH/CRITICAL CVEs) while every
+                 application resolves Boot's 7.1 / 1.18: the tests ran on a classpath no
+                 service has, and a consumer without Boot's BOM inherited the old versions. -->
             <dependency>
-                <groupId>org.springframework</groupId>
-                <artifactId>spring-framework-bom</artifactId>
-                <version>7.0.8</version>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -146,7 +147,7 @@
         <!-- Jackson 2 (Databind) for this module's ObjectMapper usage. As of
              logstash-logback-encoder 9.x the encoder migrated to Jackson 3
              (tools.jackson), so Jackson 2 is no longer pulled transitively.
-             Version is managed by Spring Boot 4.1 (jackson-2-bom). -->
+             Version is managed by Spring Boot 4.2 (jackson-2-bom). -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
@@ -185,11 +186,8 @@
             <artifactId>aspectjrt</artifactId>
         </dependency>
 
-        <!-- Janino for logback conditional processing -->
-        <dependency>
-            <groupId>org.codehaus.janino</groupId>
-            <artifactId>janino</artifactId>
-        </dependency>
+        <!-- No Janino: logback-spring.xml's conditionals use PropertyIsTrueCondition. Logback 1.6
+             (Spring Boot 4.2) dropped Janino support and Boot no longer manages its version. -->
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

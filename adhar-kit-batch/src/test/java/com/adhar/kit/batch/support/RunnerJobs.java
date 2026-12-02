@@ -95,7 +95,7 @@ public class RunnerJobs {
                 .reader(new CountingReader(20))
                 .writer(chunk -> { })
                 .controlTotals(ControlTotals.balanced()
-                        .expectRead(execution -> execution.getJobParameters().getLong("expected")))
+                        .expectRead(execution -> execution.getJobExecution().getJobParameters().getLong("expected")))
                 .build();
         return new JobBuilder(TOTALS_JOB, jobRepository).start(step).build();
     }

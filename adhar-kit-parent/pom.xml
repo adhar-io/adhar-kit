@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.0</version>
+        <version>4.2.0</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.adhar.kit</groupId>
@@ -13,7 +13,7 @@
     <version>0.1.0</version>
     <packaging>pom</packaging>
     <name>Adhar Kit Parent</name>
-    <description>Production-ready parent POM for all Adhar Kit modules - Enterprise microservices platform (Java 25 LTS + Spring Boot 4.0)</description>
+    <description>Production-ready parent POM for all Adhar Kit modules - Enterprise microservices platform (Java 25 LTS + Spring Boot 4.2)</description>
     <url>https://github.com/adhar-io/adhar-kit</url>
 
     <organization>
@@ -83,10 +83,13 @@
         <!-- Lombok - Java 25 compatible edge version -->
         <lombok.version>edge-SNAPSHOT</lombok.version>
 
-        <!-- Spring Boot components (explicit versions for Spring Boot 4.1.x) -->
-        <spring-boot.version>4.1.0</spring-boot.version>
+        <!-- Spring Boot components (explicit versions for Spring Boot 4.2.x) -->
+        <spring-boot.version>4.2.0</spring-boot.version>
 
         <!-- Framework Support -->
+        <!-- Quarkus 4.x (Java 21+, Vert.x 5, Netty 4.2, Jackson 3). Single source of truth:
+             every module importing quarkus-bom inherits this. -->
+        <quarkus.version>4.0.1</quarkus.version>
         <helidon.version>4.5.0</helidon.version>
         <vertx.version>5.1.2</vertx.version>
 
@@ -96,20 +99,32 @@
         <!-- ===================================================================== -->
         <!-- API Technologies                                                       -->
         <!-- ===================================================================== -->
-        <!-- GraphQL support for flexible APIs (aligned with Spring GraphQL 2.0.x) -->
-        <graphql-java.version>25.0</graphql-java.version>
+        <!-- graphql-java: Boot 4.2.0 manages 26.1, whose shaded Guava 32.1.2-jre fails the
+             image scan (HIGH CVE-2026-102554). 26.2 shades Guava 33.8.0-jre. This property
+             deliberately OVERRIDES Boot's (same name); drop it once Boot manages 26.2+. -->
+        <graphql-java.version>26.2</graphql-java.version>
 
         <!-- ===================================================================== -->
         <!-- Native Compilation                                                     -->
         <!-- ===================================================================== -->
         <!-- GraalVM Native Image for fast startup and low memory -->
-        <native-maven-plugin.version>1.1.2</native-maven-plugin.version>
+        <!-- Follows Boot's GraalVM Native Build Tools version (1.1.18 in Boot 4.2.0). -->
+        <native-maven-plugin.version>${native-build-tools-plugin.version}</native-maven-plugin.version>
 
         <!-- ===================================================================== -->
         <!-- Cloud Provider SDKs                                                    -->
         <!-- ===================================================================== -->
         <!-- Multi-cloud support: AWS, Azure, GCP -->
+        <!-- OpenFeign's QueryDSL fork (com.querydsl packages); not Boot's querydsl.version,
+             which names com.querydsl:querydsl-bom (5.1.0, HIGH CVE-2024-49203). -->
+        <openfeign-querydsl.version>7.8.2</openfeign-querydsl.version>
+        <openfeign-querydsl-apt.version>7.8</openfeign-querydsl-apt.version>
+
         <aws-sdk.version>2.46.14</aws-sdk.version>
+        <!-- 4.2.2 is the newest Spring Cloud AWS (built against Boot 4.0/4.1; no Boot 4.2 line
+             yet). Verified on Boot 4.2.0 by adhar-kit-batch S3ResourceSpikeTest: the starter's
+             auto-configuration, S3Template and s3:// resources against RustFS, with every
+             Spring artifact resolving to Boot 4.2.0 / Framework 7.1.0. -->
         <spring-cloud-aws.version>4.2.2</spring-cloud-aws.version>
         <azure-sdk.version>1.18.0</azure-sdk.version>
         <google-cloud.version>26.84.0</google-cloud.version>
@@ -117,27 +132,27 @@
         <!-- ===================================================================== -->
         <!-- Observability & Tracing                                                -->
         <!-- ===================================================================== -->
-        <!-- OpenTelemetry for vendor-neutral observability -->
-        <opentelemetry.version>1.63.0</opentelemetry.version>
-        <opentelemetry-instrumentation.version>2.29.0</opentelemetry-instrumentation.version>
+        <!-- OpenTelemetry for vendor-neutral observability. opentelemetry.version is also
+             Spring Boot's property, so this value overrides Boot's: keep it equal to (or above)
+             the Boot BOM's (1.68.0 in Boot 4.2.0). The instrumentation release must be the one
+             built on that SDK (instrumentation 2.34.0 <-> SDK 1.68.0). -->
+        <opentelemetry.version>1.68.0</opentelemetry.version>
+        <opentelemetry-instrumentation.version>2.34.0</opentelemetry-instrumentation.version>
 
-        <!-- Kafka Streams is managed by the Spring Boot 4.1 BOM -->
+        <!-- Kafka Streams is managed by the Spring Boot 4.2 BOM -->
 
         <!-- ===================================================================== -->
         <!-- Maven Plugin Versions                                                  -->
         <!-- ===================================================================== -->
-        <maven-compiler-plugin.version>3.14.0</maven-compiler-plugin.version>
-        <maven-surefire-plugin.version>3.5.3</maven-surefire-plugin.version>
-        <maven-failsafe-plugin.version>3.5.3</maven-failsafe-plugin.version>
-        <maven-release-plugin.version>3.1.1</maven-release-plugin.version>
-        <maven-enforcer-plugin.version>3.5.0</maven-enforcer-plugin.version>
-        <maven-source-plugin.version>3.3.1</maven-source-plugin.version>
-        <maven-javadoc-plugin.version>3.11.2</maven-javadoc-plugin.version>
-        <maven-deploy-plugin.version>3.1.3</maven-deploy-plugin.version>
-        <maven-gpg-plugin.version>3.2.7</maven-gpg-plugin.version>
-        <central-publishing-plugin.version>0.7.0</central-publishing-plugin.version>
-        <jacoco-maven-plugin.version>0.8.13</jacoco-maven-plugin.version>
-        <versions-maven-plugin.version>2.18.0</versions-maven-plugin.version>
+        <!-- maven-compiler, surefire, failsafe, enforcer, source, javadoc, deploy and
+             versions-maven-plugin come from spring-boot-starter-parent 4.2.0. Redefining
+             their *.version properties here OVERRIDES Boot's (it held them at older
+             releases: compiler 3.14.0 vs 3.16.0, surefire 3.5.3 vs 3.6.1), so only the
+             plugins Boot does not manage are versioned below. -->
+        <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
+        <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
+        <central-publishing-plugin.version>0.12.0</central-publishing-plugin.version>
+        <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
 
         <!-- ===================================================================== -->
         <!-- Quality & Testing Configuration                                        -->
@@ -153,7 +168,7 @@
             <!-- Security floors — CVE remediation above the Spring Boot BOM       -->
             <!-- ================================================================= -->
             <!-- Every app built on this parent inherited 29 HIGH/CRITICAL findings
-                 from the Spring Boot 4.1.0 BOM, which the supply-chain image scan
+                 from the Spring Boot 4.1.0 BOM (most since absorbed by 4.2.0), which the supply-chain image scan
                  gate (trivy at severity HIGH,CRITICAL with exit-code 1) correctly
                  refuses. Measured on a scaffolded service image: 20 HIGH + 9
                  CRITICAL in the `Java (jar)` target, which dwarfed everything else
@@ -172,65 +187,12 @@
                  `mvn dependency:tree` showing the same version with and without
                  the pin is the signal it is redundant. -->
 
-            <!-- CRITICAL CVE-2026-47884 / CVE-2026-47890 / CVE-2026-47892:
-                 Spring Framework remote code execution and header handling. -->
-            <dependency>
-                <groupId>org.springframework</groupId>
-                <artifactId>spring-framework-bom</artifactId>
-                <version>7.0.9</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-
-            <!-- CRITICAL CVE-2026-65182 (security-constraint bypass),
-                 CVE-2026-65905 (authentication bypass), CVE-2026-68525. -->
-            <dependency>
-                <groupId>org.apache.tomcat.embed</groupId>
-                <artifactId>tomcat-embed-core</artifactId>
-                <version>11.0.25</version>
-            </dependency>
-
-            <!-- CRITICAL CVE-2026-75595: SNI routing bypass in netty-handler.
-                 The rest of Netty needs 4.2.16 for the DoS set (CVE-2026-55831,
-                 -55833, -56745, -56816, -56819, -59901); 4.2.17 covers both, so
-                 the whole BOM moves together rather than splitting the versions. -->
-            <dependency>
-                <groupId>io.netty</groupId>
-                <artifactId>netty-bom</artifactId>
-                <version>4.2.17.Final</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-
-            <!-- HIGH CVE-2026-89407 / -89425 / -68497 / -91776 / -91777.
-                 BOTH Jackson lines are on the classpath here: 2.x under
-                 com.fasterxml.jackson and 3.x under tools.jackson. -->
-            <dependency>
-                <groupId>com.fasterxml.jackson</groupId>
-                <artifactId>jackson-bom</artifactId>
-                <version>2.21.7</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>tools.jackson</groupId>
-                <artifactId>jackson-bom</artifactId>
-                <version>3.1.7</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-
-            <!-- HIGH CVE-2026-54399 / CVE-2026-54428: Apache HttpCore 5. -->
-            <dependency>
-                <groupId>org.apache.httpcomponents.core5</groupId>
-                <artifactId>httpcore5</artifactId>
-                <version>5.4.3</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.httpcomponents.core5</groupId>
-                <artifactId>httpcore5-h2</artifactId>
-                <version>5.4.3</version>
-            </dependency>
+            <!-- Retired with the Spring Boot 4.2.0 upgrade, because the Boot BOM now
+                 ships at or above each fixed version (an explicit pin would otherwise
+                 DOWNGRADE Boot): spring-framework-bom 7.0.9 (Boot: 7.1.0),
+                 tomcat-embed-core 11.0.25 (11.0.27), netty-bom 4.2.17 (4.2.20),
+                 jackson-bom 2.21.7 / 3.1.7 (2.21.8 / 3.1.8), httpcore5 + httpcore5-h2
+                 5.4.3 (5.4.4) and postgresql 42.7.12 (42.7.14). -->
 
             <!-- HIGH CVE-2026-8763 / CVE-2026-13506: BouncyCastle DoS. -->
             <dependency>
@@ -239,12 +201,6 @@
                 <version>1.85</version>
             </dependency>
 
-            <!-- HIGH CVE-2026-54291: scram-client, reached through the driver. -->
-            <dependency>
-                <groupId>org.postgresql</groupId>
-                <artifactId>postgresql</artifactId>
-                <version>42.7.12</version>
-            </dependency>
 
             <!-- ================================================================= -->
             <!-- Adhar Kit BOM                                                     -->
@@ -262,7 +218,7 @@
             <!-- ================================================================= -->
             <!-- Spring Boot Components                                            -->
             <!-- ================================================================= -->
-            <!-- Explicit versions for Spring Boot 4.0 components -->
+            <!-- Explicit versions for Spring Boot 4.x components -->
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-starter-aspectj</artifactId>
@@ -441,16 +397,16 @@
                  failed its image scan on it (2026-10-30). An explicit entry
                  outranks every imported BOM; failureaccess is managed by none
                  of them, so Guava's own 1.0.3 comes with it. graphql-java
-                 shades a Guava 32.1.2-jre of its own that no pin reaches, which
-                 is why adhar-kit-graphql keeps graphql-java optional. -->
+                 shades a Guava of its own that no pin reaches (32.1.2-jre up to
+                 26.1; graphql-java.version is 26.2 above for that reason). -->
             <dependency>
                 <groupId>com.google.guava</groupId>
                 <artifactId>guava</artifactId>
                 <version>33.7.2-jre</version>
             </dependency>
             <!-- HIGH CVE-2026-108106 / CVE-2026-93451 and MEDIUM CVE-2026-116590:
-                 snappy-java before 1.1.10.9. kafka-clients 4.2.1 (Spring Boot
-                 4.1.0, through spring-kafka in adhar-kit-messaging) brings
+                 snappy-java before 1.1.10.9. kafka-clients (4.4.0 in Spring Boot
+                 4.2.0, through spring-kafka in adhar-kit-messaging) still brings
                  1.1.10.7 and no imported BOM manages it, the same way it brings
                  lz4-java above. -->
             <dependency>
@@ -462,7 +418,7 @@
             <!-- ================================================================= -->
             <!-- Streaming & Analytics                                             -->
             <!-- ================================================================= -->
-            <!-- Kafka Streams version is managed by the Spring Boot 4.1 BOM       -->
+            <!-- Kafka Streams version is managed by the Spring Boot 4.2 BOM       -->
 
             <!-- ================================================================= -->
             <!-- Spring Boot Dependencies                                          -->

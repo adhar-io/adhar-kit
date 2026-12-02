@@ -138,8 +138,10 @@ class AdharStepsTest {
     @Test
     @DisplayName("without a registry the framework's no-op stays in place")
     void noObservationRegistry() {
-        assertThat(ReflectionTestUtils.getField(chunk().build(), "observationRegistry"))
-                .isEqualTo(ObservationRegistry.NOOP);
+        // Spring Batch 6.1 leaves the field null instead of ObservationRegistry.NOOP; Micrometer's
+        // Observation.createNotStarted treats a null registry as the no-op one, so both mean "not observed".
+        Object registry = ReflectionTestUtils.getField(chunk().build(), "observationRegistry");
+        assertThat(registry == null || ((ObservationRegistry) registry).isNoop()).isTrue();
     }
 
     @Test

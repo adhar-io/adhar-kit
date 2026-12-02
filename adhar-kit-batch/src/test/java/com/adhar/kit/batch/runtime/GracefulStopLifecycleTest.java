@@ -71,8 +71,8 @@ class GracefulStopLifecycleTest extends RunnerFixture {
         RunOutcome resumed = run();
 
         assertThat(resumed.exitCode()).isZero();
-        assertThat(resumed.execution().getJobInstance().getInstanceId())
-                .isEqualTo(execution.getJobInstance().getInstanceId());
+        assertThat(resumed.execution().getJobInstance().getId())
+                .isEqualTo(execution.getJobInstance().getId());
         assertThat(resumed.execution().getStepExecutions().iterator().next().getWriteCount())
                 .as("resumed from the last commit").isEqualTo(50 - execution.getStepExecutions().iterator().next()
                         .getWriteCount());

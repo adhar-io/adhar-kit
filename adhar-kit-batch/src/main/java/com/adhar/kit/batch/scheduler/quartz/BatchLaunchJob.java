@@ -279,7 +279,7 @@ public class BatchLaunchJob implements org.quartz.Job {
                 if (status == BatchStatus.COMPLETED) {
                     log.info("Skipping run {} of job [{}]: it already completed (execution {})", runName, bean,
                             previous.getId());
-                    publishSkipped(job.getName(), previous.getJobInstance().getInstanceId(), previous.getId(),
+                    publishSkipped(job.getName(), previous.getJobInstance().getId(), previous.getId(),
                             parameters, "already-complete");
                     return SlotOutcome.ALREADY_RAN;
                 }
@@ -295,7 +295,7 @@ public class BatchLaunchJob implements org.quartz.Job {
                     if (!context.isRecovering() && ownerAlive) {
                         log.info("Skipping run {} of job [{}]: execution {} is running on {}", runName, bean,
                                 previous.getId(), ownerInstance != null ? ownerInstance : "a replica");
-                        publishSkipped(job.getName(), previous.getJobInstance().getInstanceId(), previous.getId(),
+                        publishSkipped(job.getName(), previous.getJobInstance().getId(), previous.getId(),
                                 parameters, "duplicate");
                         return SlotOutcome.DUPLICATE;
                     }

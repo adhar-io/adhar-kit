@@ -45,7 +45,7 @@ public class AdharJobExecutionListener implements JobExecutionListener {
     public void beforeJob(JobExecution jobExecution) {
         String jobName = jobExecution.getJobInstance().getJobName();
         log.info("Job [{}] starting (execution {}, instance {})", jobName, jobExecution.getId(),
-                jobExecution.getJobInstance().getInstanceId());
+                jobExecution.getJobInstance().getId());
         if (log.isDebugEnabled()) {
             log.debug("Job [{}] parameters {}", jobName, ParameterMasking.describe(jobExecution.getJobParameters(), jobName,
                     specs));

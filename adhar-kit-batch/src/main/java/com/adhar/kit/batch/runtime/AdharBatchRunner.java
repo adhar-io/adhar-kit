@@ -341,7 +341,7 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
             return null;
         }
         return new RunOutcome(RunOutcome.Kind.INVALID, RunOutcome.DEFINITION_CHANGED, ExitCodes.INVALID_REQUEST,
-                null, instance.getInstanceId(), change.get().message());
+                null, instance.getId(), change.get().message());
     }
 
     /**
@@ -483,7 +483,7 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
 
     private RunOutcome skipped(String reason, int exitCode, JobInstance instance, JobExecution found,
                                JobParameters parameters, String message) {
-        Long instanceId = instance != null ? instance.getInstanceId() : null;
+        Long instanceId = instance != null ? instance.getId() : null;
         with().events().skipped(currentJob, instanceId, found == null ? null : found.getId(), parameters, reason);
         return RunOutcome.skipped(reason, exitCode, instanceId, found, message);
     }
@@ -562,7 +562,7 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
     @Override
     public void chunkCommitted(StepExecution execution, long items) {
         Running run = running.get();
-        if (run != null && run.execution.getId() == execution.getJobExecutionId()) {
+        if (run != null && run.execution.getId() == execution.getJobExecution().getId()) {
             run.lastCommit = clock.instant();
         }
     }

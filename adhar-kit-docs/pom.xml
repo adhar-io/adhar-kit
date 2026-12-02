@@ -25,6 +25,18 @@
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
         </dependency>
+
+        <!-- Jackson 3, used directly (AsyncAPI generation, spec diff, endpoint parsing).
+             springdoc 3.2 / swagger-core 3 moved to Jackson 3 with Spring Boot 4.2, so Jackson 2
+             is no longer on the classpath; versions come from Spring Boot's jackson-bom. -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-yaml</artifactId>
+        </dependency>
         <!-- The shipped api/v<major>/openapi.yaml is served by adhar-kit-commons'
              API versioning; with both present Swagger UI shows that file. -->
         <dependency>

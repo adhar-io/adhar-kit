@@ -42,10 +42,13 @@ public final class CsvItemWriterBuilder {
      * @return a pre-configured builder ready for further customization
      */
     public static <T> FlatFileItemWriterBuilder<T> csvWriter(String filePath) {
-        return new FlatFileItemWriterBuilder<T>()
+        // Spring Batch 6.1's delimited(...) returns a stage view that configures this builder in place;
+        // the builder itself is returned so callers can keep customizing it.
+        FlatFileItemWriterBuilder<T> builder = new FlatFileItemWriterBuilder<T>()
                 .name(deriveWriterName(filePath))
-                .resource(new FileSystemResource(filePath))
-                .delimited(delimited -> delimited.delimiter(DEFAULT_DELIMITER));
+                .resource(new FileSystemResource(filePath));
+        builder.delimited(delimited -> delimited.delimiter(DEFAULT_DELIMITER));
+        return builder;
     }
 
     /**
@@ -57,10 +60,13 @@ public final class CsvItemWriterBuilder {
      * @return a pre-configured builder ready for further customization
      */
     public static <T> FlatFileItemWriterBuilder<T> csvWriter(String filePath, String delimiter) {
-        return new FlatFileItemWriterBuilder<T>()
+        // Spring Batch 6.1's delimited(...) returns a stage view that configures this builder in place;
+        // the builder itself is returned so callers can keep customizing it.
+        FlatFileItemWriterBuilder<T> builder = new FlatFileItemWriterBuilder<T>()
                 .name(deriveWriterName(filePath))
-                .resource(new FileSystemResource(filePath))
-                .delimited(delimited -> delimited.delimiter(delimiter));
+                .resource(new FileSystemResource(filePath));
+        builder.delimited(delimited -> delimited.delimiter(delimiter));
+        return builder;
     }
 
     /**

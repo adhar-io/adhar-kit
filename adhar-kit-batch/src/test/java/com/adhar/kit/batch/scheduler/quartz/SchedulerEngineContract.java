@@ -116,7 +116,7 @@ abstract class SchedulerEngineContract extends QuartzEngineFixture {
 
         List<JobExecution> runs = executions("cronLatest");
         assertThat(runs).hasSize(2);
-        assertThat(runs).extracting(run -> run.getJobInstance().getInstanceId()).doesNotHaveDuplicates();
+        assertThat(runs).extracting(run -> run.getJobInstance().getId()).doesNotHaveDuplicates();
         assertThat(slots("cronLatest")).containsExactly("2026-11-06T12:05:00Z", "2026-11-06T12:10:00Z");
     }
 

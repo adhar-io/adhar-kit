@@ -1,8 +1,8 @@
 package com.adhar.kit.docs.export;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.info.Info;
@@ -20,7 +20,7 @@ class OpenApiSpecExporterTest {
 
     private final OpenApiSpecExporter exporter = new OpenApiSpecExporter();
     private final ObjectMapper jsonMapper = new ObjectMapper();
-    private final ObjectMapper yamlMapper = new ObjectMapper(new YAMLFactory());
+    private final ObjectMapper yamlMapper = new YAMLMapper();
 
     private OpenAPI sampleSpec() {
         OpenAPI openApi = new OpenAPI();
@@ -37,8 +37,8 @@ class OpenApiSpecExporterTest {
         assertThat(path.getFileName().toString()).isEqualTo("openapi.json");
 
         JsonNode node = jsonMapper.readTree(Files.readString(path));
-        assertThat(node.path("info").path("title").asText()).isEqualTo("Sample API");
-        assertThat(node.path("openapi").asText()).isNotBlank();
+        assertThat(node.path("info").path("title").asString()).isEqualTo("Sample API");
+        assertThat(node.path("openapi").asString()).isNotBlank();
     }
 
     @Test
@@ -49,7 +49,7 @@ class OpenApiSpecExporterTest {
         assertThat(path.getFileName().toString()).isEqualTo("openapi.yaml");
 
         JsonNode node = yamlMapper.readTree(Files.readString(path));
-        assertThat(node.path("info").path("title").asText()).isEqualTo("Sample API");
+        assertThat(node.path("info").path("title").asString()).isEqualTo("Sample API");
     }
 
     @Test
@@ -93,8 +93,8 @@ class OpenApiSpecExporterTest {
         String json = exporter.toJson(openApi);
         String yaml = exporter.toYaml(openApi);
 
-        assertThat(jsonMapper.readTree(json).path("info").path("title").asText()).isEqualTo("Sample API");
-        assertThat(yamlMapper.readTree(yaml).path("info").path("title").asText()).isEqualTo("Sample API");
+        assertThat(jsonMapper.readTree(json).path("info").path("title").asString()).isEqualTo("Sample API");
+        assertThat(yamlMapper.readTree(yaml).path("info").path("title").asString()).isEqualTo("Sample API");
     }
 
     @Test

@@ -124,7 +124,7 @@ public class RepositoryHousekeeping {
                 break;
             }
         }
-        all.sort(Comparator.comparingLong(JobInstance::getInstanceId).reversed());
+        all.sort(Comparator.comparingLong(JobInstance::getId).reversed());
         return all;
     }
 

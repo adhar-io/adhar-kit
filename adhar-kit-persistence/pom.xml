@@ -76,18 +76,19 @@
             <artifactId>HikariCP</artifactId>
         </dependency>
 
-        <!-- QueryDSL (Optional) -->
+        <!-- QueryDSL (Optional). The maintained OpenFeign fork: same com.querydsl
+             packages, Jakarta by default. com.querydsl 5.1.0 (the last release of the
+             original project) carries HIGH CVE-2024-49203 with no fix there. -->
         <dependency>
-            <groupId>com.querydsl</groupId>
+            <groupId>io.github.openfeign.querydsl</groupId>
             <artifactId>querydsl-jpa</artifactId>
-            <version>5.1.0</version>
-            <classifier>jakarta</classifier>
+            <version>${openfeign-querydsl.version}</version>
             <optional>true</optional>
         </dependency>
         <dependency>
-            <groupId>com.querydsl</groupId>
+            <groupId>io.github.openfeign.querydsl</groupId>
             <artifactId>querydsl-apt</artifactId>
-            <version>5.1.0</version>
+            <version>${openfeign-querydsl-apt.version}</version>
             <classifier>jakarta</classifier>
             <scope>provided</scope>
         </dependency>
@@ -214,9 +215,9 @@
                             <version>${lombok.version}</version>
                         </path>
                         <path>
-                            <groupId>com.querydsl</groupId>
+                            <groupId>io.github.openfeign.querydsl</groupId>
                             <artifactId>querydsl-apt</artifactId>
-                            <version>5.1.0</version>
+                            <version>${openfeign-querydsl-apt.version}</version>
                             <classifier>jakarta</classifier>
                         </path>
                         <path>

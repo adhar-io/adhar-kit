@@ -97,7 +97,7 @@ public class DeadLetterSkipListener implements SkipListener<Object, Object> {
         }
         StepExecution step = context.getStepExecution();
         String jobName = step.getJobExecution().getJobInstance().getJobName();
-        DeadLetterSink.Entry entry = new DeadLetterSink.Entry(step.getJobExecutionId(), jobName, step.getStepName(),
+        DeadLetterSink.Entry entry = new DeadLetterSink.Entry(step.getJobExecution().getId(), jobName, step.getStepName(),
                 businessDate(step.getJobExecution().getJobParameters()), phase.label(),
                 item == null ? null : item.getClass().getName(), json(item),
                 error == null ? "unknown" : error.getClass().getName(), error == null ? null : error.getMessage());

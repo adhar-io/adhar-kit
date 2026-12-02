@@ -4,7 +4,7 @@ import com.adhar.kit.batch.BatchFacade;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.database.JdbcPagingItemReader;
 import org.springframework.batch.infrastructure.item.database.Order;
-import org.springframework.batch.infrastructure.item.database.support.PostgresPagingQueryProvider;
+import org.springframework.batch.infrastructure.item.database.PagingQueryProvider;
 import org.springframework.batch.infrastructure.item.database.support.SqlPagingQueryProviderFactoryBean;
 import org.springframework.jdbc.core.DataClassRowMapper;
 import org.springframework.jdbc.core.RowMapper;
@@ -212,12 +212,13 @@ public final class KeysetPagingItemReaderBuilder<T> {
     /** Checks the key and builds the paging queries on first open, not when the bean is created. */
     private final class KeysetReader extends JdbcPagingItemReader<T> {
 
-        private final SqlPagingQueryProviderFactoryBean provider;
         private boolean initialised;
 
         private KeysetReader(SqlPagingQueryProviderFactoryBean provider) {
-            super(dataSource, new PostgresPagingQueryProvider());
-            this.provider = provider;
+            // Spring Batch 6.1 takes the query provider in the constructor (setQueryProvider is
+            // deprecated for removal); the deferred one resolves the real, database-specific
+            // provider only when the reader is first opened.
+            super(dataSource, new DeferredQueryProvider(provider));
         }
 
         @Override
@@ -232,7 +233,6 @@ public final class KeysetPagingItemReaderBuilder<T> {
                     verifyUniqueKey();
                 }
                 try {
-                    setQueryProvider(provider.getObject());
                     super.afterPropertiesSet();
                 } catch (Exception ex) {
                     throw new IllegalStateException(name + ": could not build the paging queries: " + ex.getMessage(), ex);
@@ -240,6 +240,71 @@ public final class KeysetPagingItemReaderBuilder<T> {
                 initialised = true;
             }
             super.open(executionContext);
+        }
+    }
+
+    /**
+     * A {@link PagingQueryProvider} that builds the database-specific provider (which asks the
+     * DataSource for its product) in {@link #init(DataSource)}, i.e. on the reader's first open,
+     * not when the reader bean is created.
+     */
+    static final class DeferredQueryProvider implements PagingQueryProvider {
+
+        private final SqlPagingQueryProviderFactoryBean factory;
+        private PagingQueryProvider delegate;
+
+        DeferredQueryProvider(SqlPagingQueryProviderFactoryBean factory) {
+            this.factory = factory;
+        }
+
+        @Override
+        public void init(DataSource dataSource) throws Exception {
+            if (delegate == null) {
+                delegate = factory.getObject();
+            }
+            delegate.init(dataSource);
+        }
+
+        private PagingQueryProvider delegate() {
+            if (delegate == null) {
+                throw new IllegalStateException("Paging query provider used before the reader was opened");
+            }
+            return delegate;
+        }
+
+        @Override
+        public String generateFirstPageQuery(int pageSize) {
+            return delegate().generateFirstPageQuery(pageSize);
+        }
+
+        @Override
+        public String generateRemainingPagesQuery(int pageSize) {
+            return delegate().generateRemainingPagesQuery(pageSize);
+        }
+
+        @Override
+        public int getParameterCount() {
+            return delegate().getParameterCount();
+        }
+
+        @Override
+        public boolean isUsingNamedParameters() {
+            return delegate().isUsingNamedParameters();
+        }
+
+        @Override
+        public Map<String, Order> getSortKeys() {
+            return delegate().getSortKeys();
+        }
+
+        @Override
+        public String getSortKeyPlaceHolder(String keyName) {
+            return delegate().getSortKeyPlaceHolder(keyName);
+        }
+
+        @Override
+        public Map<String, Order> getSortKeysWithoutAliases() {
+            return delegate().getSortKeysWithoutAliases();
         }
     }
 

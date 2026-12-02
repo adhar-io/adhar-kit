@@ -17,7 +17,6 @@
 
     <properties>
         <java.version>25</java.version>
-        <quarkus.version>3.37.0</quarkus.version>
         <micronaut.version>5.0.2</micronaut.version>
     </properties>
 
@@ -34,7 +33,21 @@
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
-                <version>2025.0.0</version>
+                <!-- Spring Cloud 2026.0.x is the train for Spring Boot 4.2 (was 2025.0.0, the Boot 3.5 train) -->
+                <version>2026.0.0</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Spring Boot's versions FIRST, ahead of the Quarkus and Micronaut BOMs (Maven
+                 applies first-declared-wins to imported BOMs, and a module's own imports beat
+                 the ones it inherits). Without it quarkus-bom pinned this module to Spring
+                 Framework 7.0.7 and Micrometer 1.16.0 (HIGH/CRITICAL CVEs) while every
+                 application resolves Boot's 7.1 / 1.18: the tests ran on a classpath no
+                 service has, and a consumer without Boot's BOM inherited the old versions. -->
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

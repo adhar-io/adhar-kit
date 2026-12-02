@@ -67,9 +67,9 @@ class KafkaIntegrationTest {
         kafkaTemplate = new KafkaTemplate<>(producerFactory);
 
         // Set up consumer factory and container factory
-        // Note: in spring-kafka-test 4.x the consumerProps(String, String, String) overload takes
-        // (bootstrapServers, groupId, autoCommit) - the argument order changed from 3.x.
-        Map<String, Object> consumerProps = KafkaTestUtils.consumerProps(kafka.getBootstrapServers(), "test-group", "true");
+        // spring-kafka-test 4.x: (bootstrapServers, groupId, autoCommit); the String autoCommit
+        // overload is deprecated for removal.
+        Map<String, Object> consumerProps = KafkaTestUtils.consumerProps(kafka.getBootstrapServers(), "test-group", true);
         DefaultKafkaConsumerFactory<String, Object> consumerFactory = new DefaultKafkaConsumerFactory<>(consumerProps);
         ConcurrentKafkaListenerContainerFactory<String, Object> containerFactory = new ConcurrentKafkaListenerContainerFactory<>();
         containerFactory.setConsumerFactory(consumerFactory);

@@ -116,7 +116,11 @@ public class AdharLoggingProperties {
 
     /**
      * Whether Janino is available for conditional processing in logback.
+     *
+     * @deprecated logback-spring.xml no longer uses Janino (Logback 1.6 dropped it); nothing
+     *     reads this flag. Kept for binary compatibility and always {@code false}.
      */
+    @Deprecated(since = "0.1.0", forRemoval = true)
     private boolean janinoAvailable = false;
 
     public boolean isEnabled() {
@@ -195,10 +199,14 @@ public class AdharLoggingProperties {
         return console;
     }
 
+    /** @deprecated see {@code janinoAvailable}; always {@code false}. */
+    @Deprecated(since = "0.1.0", forRemoval = true)
     public boolean isJaninoAvailable() {
         return janinoAvailable;
     }
 
+    /** @deprecated see {@code janinoAvailable}; has no effect on logging. */
+    @Deprecated(since = "0.1.0", forRemoval = true)
     public void setJaninoAvailable(boolean janinoAvailable) {
         this.janinoAvailable = janinoAvailable;
     }

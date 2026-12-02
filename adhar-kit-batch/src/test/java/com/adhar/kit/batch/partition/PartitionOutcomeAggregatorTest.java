@@ -32,14 +32,14 @@ class PartitionOutcomeAggregatorTest {
     private final PartitionOutcomeAggregator aggregator = new PartitionOutcomeAggregator(repository);
 
     private StepExecution partition(String name, BatchStatus status, ExitStatus exit) {
-        StepExecution execution = new StepExecution(name, job);
+        StepExecution execution = new StepExecution(0L, name, job);
         execution.setStatus(status);
         execution.setExitStatus(exit);
         return execution;
     }
 
     private StepExecution manager() {
-        StepExecution manager = new StepExecution("importManager", job);
+        StepExecution manager = new StepExecution(0L, "importManager", job);
         manager.setStatus(BatchStatus.COMPLETED);
         return manager;
     }

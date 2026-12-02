@@ -5,7 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
@@ -92,9 +92,9 @@ class WireMockIntegrationTestTest {
         ConcreteWireMockTest subject = new ConcreteWireMockTest();
         subject.resetWireMockStubs();
 
-        RestTemplate restTemplate = new RestTemplate();
+        RestClient restClient = RestClient.create();
         assertThrows(HttpClientErrorException.NotFound.class,
-                () -> restTemplate.getForEntity(server.baseUrl() + "/api/reset-test", String.class));
+                () -> restClient.get().uri(server.baseUrl() + "/api/reset-test").retrieve().toEntity(String.class));
     }
 
     @Test

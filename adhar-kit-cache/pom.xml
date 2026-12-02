@@ -16,23 +16,27 @@
 
     <properties>
         <java.version>25</java.version>
-        <caffeine.version>3.2.4</caffeine.version>
-        <quarkus.version>3.37.0</quarkus.version>
+        <!-- caffeine.version is managed by Spring Boot; not redefined here (it would override Boot). -->
         <micronaut.version>5.0.2</micronaut.version>
-        <!-- Aligned with the Netty managed by Spring Boot 4.1 (Lettuce/Redis needs
-             Netty 4.2's MultiThreadIoEventLoopGroup). -->
-        <netty.version>4.2.15.Final</netty.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
-            <!-- Imported FIRST so Spring Boot's Netty 4.2 wins over the older Netty
-                 pinned by the Quarkus/Micronaut platform BOMs below (Maven uses
-                 first-declared-wins for imported BOMs). -->
+            <!-- Quarkus 4 manages Netty 4.2.x (above the parent's 4.2.17 CVE floor), which
+                 is what Lettuce/Redis needs (MultiThreadIoEventLoopGroup). The former
+                 netty-bom 4.2.15 pin existed only to beat Quarkus 3's Netty 4.1 and would
+                 now hold this module BELOW the floor, so it is gone. Maven applies
+                 first-declared-wins to imported BOMs. -->
+            <!-- Spring Boot's versions FIRST, ahead of the Quarkus and Micronaut BOMs (Maven
+                 applies first-declared-wins to imported BOMs, and a module's own imports beat
+                 the ones it inherits). Without it quarkus-bom pinned this module to Spring
+                 Framework 7.0.7 and Micrometer 1.16.0 (HIGH/CRITICAL CVEs) while every
+                 application resolves Boot's 7.1 / 1.18: the tests ran on a classpath no
+                 service has, and a consumer without Boot's BOM inherited the old versions. -->
             <dependency>
-                <groupId>io.netty</groupId>
-                <artifactId>netty-bom</artifactId>
-                <version>${netty.version}</version>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

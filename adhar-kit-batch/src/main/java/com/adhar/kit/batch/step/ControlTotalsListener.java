@@ -20,7 +20,8 @@ import java.util.Map;
  * <p>As an {@link ItemStream}, it is updated only when a chunk commits, inside the chunk's
  * transaction, after the chunk's counts were applied: what it writes to the ExecutionContext
  * ({@value ControlTotals#KEY_PREFIX}{@code <count>}) is therefore exactly what the identity has
- * committed so far, and is what the next execution of the step starts from
+ * committed so far (reads counted only once their outcome is committed, see {@code committedAt}),
+ * and is what the next execution of the step starts from
  * ({@value ControlTotals#KEY_PREFIX}{@code base.<count>}). Its state lives in each
  * StepExecution's own context, so one listener serves concurrent partitions of the same step.</p>
  *
@@ -51,7 +52,7 @@ final class ControlTotalsListener implements StepExecutionListener, ItemStream {
     public void update(ExecutionContext context) {
         StepExecution step = running.get(context);
         if (step != null) {
-            write(context, ControlTotals.KEY_PREFIX, totalsOf(step));
+            write(context, ControlTotals.KEY_PREFIX, committedAt(step));
         }
     }
 
@@ -85,6 +86,29 @@ final class ControlTotalsListener implements StepExecutionListener, ItemStream {
         // remote partition only through this description, and reads the exception's class from it
         // (PartitionOutcomeAggregator).
         return ExitStatus.FAILED.addExitDescription(failure);
+    }
+
+    /**
+     * What a commit settles for the identity: the base plus this execution's counts, where only reads
+     * that have a committed outcome (written, filtered, or skipped in processing or writing) count.
+     *
+     * <p>At a regular checkpoint that is every read. During Spring Batch 6.1's item-by-item write
+     * scan it is not: the chunk was read in full but only part of it is committed, the reader
+     * checkpoint stays before the chunk, and a restart replays just the reads whose outcome is
+     * committed ({@code batch.chunkScanOffset}) without counting them, then reads the rest of the
+     * chunk again and counts it again. Committing the raw read count there counted those items
+     * twice and failed a correctly recovered identity with "item(s) unaccounted for". The
+     * end-of-step check still uses the live counts ({@link #totalsOf}), so a completed step whose
+     * reads do not balance is still reported.</p>
+     */
+    private static ControlTotals.Totals committedAt(StepExecution step) {
+        ControlTotals.Totals own = ControlTotals.Totals.of(step);
+        long settled = own.written() + own.filtered() + own.processSkips() + own.writeSkips();
+        if (own.read() > settled) {
+            own = new ControlTotals.Totals(settled, own.written(), own.filtered(), own.readSkips(),
+                    own.processSkips(), own.writeSkips());
+        }
+        return committed(step.getExecutionContext(), BASE).plus(own);
     }
 
     /** The identity's totals: the base this execution started from plus its own counts. */

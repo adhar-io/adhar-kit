@@ -195,8 +195,8 @@ public final class RecipeCatalog {
         ));
 
         register("quarkus-latest", new RecipeSet(
-                "Upgrade to Quarkus 3.21+",
-                "Migrates Quarkus applications to the latest 3.21+ with updated extensions and API changes",
+                "Upgrade to Quarkus 4.0",
+                "Migrates Quarkus 3.x applications to 4.0: platform upgrade, extension renames and removed config property names",
                 Category.QUARKUS_MIGRATION,
                 List.of("org.openrewrite.quarkus.Quarkus1to2Migration",
                         "com.adhar.kit.rewrite.recipe.quarkus.MigrateToQuarkusLatest")

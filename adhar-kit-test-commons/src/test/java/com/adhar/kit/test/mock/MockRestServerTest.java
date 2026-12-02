@@ -5,7 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Tests for {@link MockRestServer}.
  *
  * <p>Uses Spring's {@link org.springframework.test.web.client.MockRestServiceServer}
- * under the hood which intercepts the {@link RestTemplate} - no real network calls are made.</p>
+ * under the hood which intercepts the {@link RestClient} - no real network calls are made.</p>
  *
  * @author Adhar Platform Team
  * @since 1.0.0
@@ -22,19 +23,37 @@ import static org.junit.jupiter.api.Assertions.*;
 @DisplayName("MockRestServer (mock package) Tests")
 class MockRestServerTest {
 
-    private RestTemplate restTemplate;
+    private RestClient restClient;
     private MockRestServer mockRestServer;
 
     @BeforeEach
     void setUp() {
-        restTemplate = new RestTemplate();
-        mockRestServer = MockRestServer.create(restTemplate);
+        RestClient.Builder builder = RestClient.builder();
+        mockRestServer = MockRestServer.create(builder);
+        restClient = builder.build();
+    }
+
+    private String get(String url) {
+        return restClient.get().uri(url).retrieve().body(String.class);
     }
 
     @Test
-    @DisplayName("Should create MockRestServer for a RestTemplate")
+    @DisplayName("Should create MockRestServer for a RestClient builder")
     void testCreate() {
         assertNotNull(mockRestServer, "MockRestServer instance should not be null");
+    }
+
+    @Test
+    @DisplayName("The deprecated RestTemplate overload still intercepts the template")
+    @SuppressWarnings("removal")
+    void testCreateForRestTemplate() {
+        RestTemplate restTemplate = new RestTemplate();
+        MockRestServer server = MockRestServer.create(restTemplate)
+                .expectGet("http://example.com/legacy")
+                .respondWithJson("http://example.com/legacy", "{}");
+
+        assertEquals("{}", restTemplate.getForObject("http://example.com/legacy", String.class));
+        server.verify();
     }
 
     @Test
@@ -44,7 +63,7 @@ class MockRestServerTest {
                 .expectGet("http://example.com/users/1")
                 .respondWithJson("http://example.com/users/1", "{\"id\":1,\"name\":\"John\"}");
 
-        String body = restTemplate.getForObject("http://example.com/users/1", String.class);
+        String body = get("http://example.com/users/1");
 
         assertEquals("{\"id\":1,\"name\":\"John\"}", body);
         mockRestServer.verify();
@@ -57,8 +76,8 @@ class MockRestServerTest {
                 .expectPost("http://example.com/users")
                 .respondWith("http://example.com/users", HttpStatus.CREATED);
 
-        ResponseEntity<String> response =
-                restTemplate.postForEntity("http://example.com/users", "{}", String.class);
+        ResponseEntity<String> response = restClient.post().uri("http://example.com/users")
+                .body("{}").retrieve().toEntity(String.class);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         mockRestServer.verify();
@@ -72,7 +91,7 @@ class MockRestServerTest {
                 .respondWith("http://example.com/users/1", HttpStatus.OK);
 
         assertDoesNotThrow(() ->
-                restTemplate.put("http://example.com/users/1", "{}"));
+                restClient.put().uri("http://example.com/users/1").body("{}").retrieve().toBodilessEntity());
         mockRestServer.verify();
     }
 
@@ -84,7 +103,7 @@ class MockRestServerTest {
                 .respondWith("http://example.com/users/1", HttpStatus.NO_CONTENT);
 
         assertDoesNotThrow(() ->
-                restTemplate.delete("http://example.com/users/1"));
+                restClient.delete().uri("http://example.com/users/1").retrieve().toBodilessEntity());
         mockRestServer.verify();
     }
 
@@ -95,21 +114,11 @@ class MockRestServerTest {
                 .expectGet("http://example.com/fail")
                 .respondWithError("http://example.com/fail", HttpStatus.INTERNAL_SERVER_ERROR, "boom");
 
-        HttpClientErrorException ex = null;
-        try {
-            restTemplate.getForObject("http://example.com/fail", String.class);
-        } catch (HttpClientErrorException e) {
-            ex = e;
-        } catch (Exception e) {
-            // 5xx maps to HttpServerErrorException; assert via message instead
-            assertTrue(e.getMessage().contains("500"));
-            mockRestServer.verify();
-            return;
-        }
-        // If a client error was thrown, ensure it carried our payload
-        if (ex != null) {
-            assertTrue(ex.getResponseBodyAsString().contains("boom"));
-        }
+        HttpServerErrorException ex = assertThrows(HttpServerErrorException.class,
+                () -> get("http://example.com/fail"));
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, ex.getStatusCode());
+        assertEquals("boom", ex.getResponseBodyAsString());
         mockRestServer.verify();
     }
 
@@ -150,7 +159,7 @@ class MockRestServerTest {
                 .expectGet("http://example.com/users/2")
                 .respondWithJson("http://example.com/users/2", "{\"id\":2}");
 
-        String body = restTemplate.getForObject("http://example.com/users/2", String.class);
+        String body = get("http://example.com/users/2");
         assertEquals("{\"id\":2}", body);
         mockRestServer.verify();
     }

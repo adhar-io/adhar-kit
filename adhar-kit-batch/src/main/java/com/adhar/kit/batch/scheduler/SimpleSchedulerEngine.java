@@ -477,7 +477,7 @@ public class SimpleSchedulerEngine implements SchedulerEngine {
             JobInstance existing = jobRepository.getJobInstance(jobName, parameters);
             if (existing != null) {
                 log.info("Skipping slot {} of job [{}]: it already has JobInstance {}", nominal, scheduleName,
-                        existing.getInstanceId());
+                        existing.getId());
                 return SlotOutcome.ALREADY_RAN;
             }
             JobExecution execution = InstanceCreationRetry.start(jobOperator, job, parameters);

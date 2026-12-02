@@ -124,7 +124,7 @@ class ControlTotalsTest {
     @DisplayName("a count other than the one expected fails the step: exit 3, reason control-totals, the mismatch in words")
     void expectedCountDiffers() throws Exception {
         var builder = step(10).controlTotals(ControlTotals.expected()
-                .expectRead(step -> step.getJobParameters().getLong("trailer")));
+                .expectRead(step -> step.getJobExecution().getJobParameters().getLong("trailer")));
 
         JobExecution execution = jobOperator.start(job(builder), new JobParametersBuilder(identity())
                 .addLong("trailer", 12L).toJobParameters());
@@ -141,7 +141,7 @@ class ControlTotalsTest {
         assertThat(outcome.exitCode()).isEqualTo(ExitCodes.FAILED_NOT_RETRYABLE);
         assertThat(outcome.reason()).isEqualTo(RunOutcome.CONTROL_TOTALS);
         assertThat(outcome.message()).contains("read 10 but 12 expected");
-        assertThat(jobRepository.getStepExecution(execution.getId(), onlyStep(execution).getId()).getStatus())
+        assertThat(jobRepository.getStepExecution(onlyStep(execution).getId()).getStatus())
                 .as("persisted FAILED, not only in memory").isEqualTo(BatchStatus.FAILED);
     }
 
@@ -151,7 +151,7 @@ class ControlTotalsTest {
         var builder = step(10).controlTotals(ControlTotals.expected().expectRead(step -> 12));
         JobExecution worker = jobOperator.start(job(builder), identity());
         // What a manager in another pod sees of the partition: its record, without the exception.
-        StepExecution recorded = jobRepository.getStepExecution(worker.getId(), onlyStep(worker).getId());
+        StepExecution recorded = jobRepository.getStepExecution(onlyStep(worker).getId());
         assertThat(recorded.getStatus()).isEqualTo(BatchStatus.FAILED);
         assertThat(recorded.getFailureExceptions()).isEmpty();
 
@@ -215,22 +215,22 @@ class ControlTotalsTest {
     }
 
     @Test
-    @DisplayName("items a failed scan left behind are caught: without totals the restart completes, with them it fails")
-    void itemsLostInAFailedScan() throws Exception {
-        // Spring Batch 6: a skippable write failure re-writes the chunk item by item, committing each;
-        // a NON-skippable failure in that scan fails the step, and the reader's position saved with the
-        // scan's commits is already past the whole chunk, so the restart never reads its remaining items.
+    @DisplayName("a non-skippable failure in the write scan no longer loses items on restart, and the totals agree")
+    void failedScanNoLongerLosesItems() throws Exception {
+        // Spring Batch 6.0 lost the rest of a chunk when a NON-skippable failure hit the item-by-item
+        // write scan: the reader position saved with the scan's commits was already past the chunk, so
+        // the restart never read items 3-5 (and only ControlTotals noticed). Spring Batch 6.1 restarts
+        // from the right place. Keep both halves: if the loss ever comes back, "Spring Batch alone"
+        // stops containing 3-5 and the checked run fails on its totals.
         assertThat(lostInScan(null).getStatus()).as("Spring Batch alone").isEqualTo(BatchStatus.COMPLETED);
-        assertThat(written).doesNotContain(3L, 4L, 5L);
+        assertThat(written).contains(3L, 4L, 5L);
 
         written.clear();
         JobExecution checked = lostInScan(ControlTotals.balanced());
 
-        assertThat(checked.getStatus()).isEqualTo(BatchStatus.FAILED);
-        assertThat(onlyStep(checked).getFailureExceptions()).singleElement()
-                .isInstanceOfSatisfying(ControlTotalsException.class, failure -> assertThat(failure.getMismatches())
-                        .singleElement().asString().contains("read 10 but written 7").contains("3 item(s) unaccounted for"));
-        assertThat(ExitCodes.of(checked)).isEqualTo(ExitCodes.FAILED_NOT_RETRYABLE);
+        assertThat(onlyStep(checked).getFailureExceptions()).isEmpty();
+        assertThat(checked.getStatus()).isEqualTo(BatchStatus.COMPLETED);
+        assertThat(written).contains(3L, 4L, 5L);
     }
 
     /** Runs the scan-loss job twice (fail, restart) and returns the restart. */
@@ -260,7 +260,7 @@ class ControlTotalsTest {
     @Test
     @DisplayName("the balance in words, both ways, and an empty check checks nothing")
     void mismatchesInWords() {
-        StepExecution step = new StepExecution("s", null);
+        StepExecution step = new StepExecution(0L, "s", null);
         ControlTotals balanced = ControlTotals.balanced();
 
         assertThat(balanced.mismatches(step, new ControlTotals.Totals(10, 7, 1, 4, 1, 1)))

@@ -3,12 +3,10 @@ package com.adhar.kit.test.wiremock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -23,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <p>WireMock is an embedded HTTP server (unlike the Testcontainers-backed helpers in this
  * module) so these tests start a real server bound to a real port and make real HTTP calls
- * with {@link RestTemplate} - no Docker is required.</p>
+ * with {@link RestClient} - no Docker is required.</p>
  *
  * @author Adhar Platform Team
  * @since 1.2.0
@@ -32,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class WireMockTestServerTest {
 
     private WireMockTestServer server;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestClient restClient = RestClient.create();
 
     @AfterEach
     void tearDown() {
@@ -77,7 +75,7 @@ class WireMockTestServerTest {
         server.stubGetJson("/api/users/1", 200, "{\"id\":1,\"name\":\"John\"}");
 
         ResponseEntity<String> response =
-                restTemplate.getForEntity(server.baseUrl() + "/api/users/1", String.class);
+                restClient.get().uri(server.baseUrl() + "/api/users/1").retrieve().toEntity(String.class);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals("{\"id\":1,\"name\":\"John\"}", response.getBody());
@@ -91,7 +89,7 @@ class WireMockTestServerTest {
         server.stubPostJson("/api/users", 201, "{\"id\":2}");
 
         ResponseEntity<String> response =
-                restTemplate.postForEntity(server.baseUrl() + "/api/users", "{}", String.class);
+                restClient.post().uri(server.baseUrl() + "/api/users").body("{}").retrieve().toEntity(String.class);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals("{\"id\":2}", response.getBody());
@@ -104,8 +102,7 @@ class WireMockTestServerTest {
         server = WireMockTestServer.start();
         server.stubPutJson("/api/users/1", 200, "{\"id\":1,\"name\":\"updated\"}");
 
-        ResponseEntity<String> response = restTemplate.exchange(
-                server.baseUrl() + "/api/users/1", HttpMethod.PUT, new HttpEntity<>("{}"), String.class);
+        ResponseEntity<String> response = restClient.put().uri(server.baseUrl() + "/api/users/1").body("{}").retrieve().toEntity(String.class);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         server.verifyPutCalled("/api/users/1", 1);
@@ -117,8 +114,7 @@ class WireMockTestServerTest {
         server = WireMockTestServer.start();
         server.stubDelete("/api/users/1", 204);
 
-        ResponseEntity<Void> response = restTemplate.exchange(
-                server.baseUrl() + "/api/users/1", HttpMethod.DELETE, HttpEntity.EMPTY, Void.class);
+        ResponseEntity<Void> response = restClient.delete().uri(server.baseUrl() + "/api/users/1").retrieve().toBodilessEntity();
 
         assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
         server.verifyDeleteCalled("/api/users/1", 1);
@@ -131,7 +127,7 @@ class WireMockTestServerTest {
         server.stubGetWithHeader("/api/ping", 200, "pong", "X-Custom-Header", "custom-value");
 
         ResponseEntity<String> response =
-                restTemplate.getForEntity(server.baseUrl() + "/api/ping", String.class);
+                restClient.get().uri(server.baseUrl() + "/api/ping").retrieve().toEntity(String.class);
 
         assertEquals("pong", response.getBody());
         assertEquals("custom-value", response.getHeaders().getFirst("X-Custom-Header"));
@@ -144,7 +140,7 @@ class WireMockTestServerTest {
         server.stubGetWithDelay("/api/slow", 200, "done", 50);
 
         ResponseEntity<String> response =
-                restTemplate.getForEntity(server.baseUrl() + "/api/slow", String.class);
+                restClient.get().uri(server.baseUrl() + "/api/slow").retrieve().toEntity(String.class);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals("done", response.getBody());
@@ -158,7 +154,7 @@ class WireMockTestServerTest {
                 com.github.tomakehurst.wiremock.client.WireMock.aResponse().withStatus(200).withBody("custom")));
 
         ResponseEntity<String> response =
-                restTemplate.getForEntity(server.baseUrl() + "/api/custom", String.class);
+                restClient.get().uri(server.baseUrl() + "/api/custom").retrieve().toEntity(String.class);
 
         assertEquals("custom", response.getBody());
         server.verify(1, getRequestedFor(urlEqualTo("/api/custom")));
@@ -172,8 +168,8 @@ class WireMockTestServerTest {
 
         assertEquals(0, server.countRequestsTo("/api/count"));
 
-        restTemplate.getForEntity(server.baseUrl() + "/api/count", String.class);
-        restTemplate.getForEntity(server.baseUrl() + "/api/count", String.class);
+        restClient.get().uri(server.baseUrl() + "/api/count").retrieve().toEntity(String.class);
+        restClient.get().uri(server.baseUrl() + "/api/count").retrieve().toEntity(String.class);
 
         assertEquals(2, server.countRequestsTo("/api/count"));
     }
@@ -183,14 +179,14 @@ class WireMockTestServerTest {
     void testResetAll() {
         server = WireMockTestServer.start();
         server.stubGetJson("/api/reset-me", 200, "{}");
-        restTemplate.getForEntity(server.baseUrl() + "/api/reset-me", String.class);
+        restClient.get().uri(server.baseUrl() + "/api/reset-me").retrieve().toEntity(String.class);
         assertEquals(1, server.countRequestsTo("/api/reset-me"));
 
         server.resetAll();
 
         assertEquals(0, server.countRequestsTo("/api/reset-me"));
         assertThrows(HttpClientErrorException.NotFound.class,
-                () -> restTemplate.getForEntity(server.baseUrl() + "/api/reset-me", String.class));
+                () -> restClient.get().uri(server.baseUrl() + "/api/reset-me").retrieve().toEntity(String.class));
     }
 
     @Test
@@ -202,7 +198,7 @@ class WireMockTestServerTest {
         server.resetMappings();
 
         assertThrows(HttpClientErrorException.NotFound.class,
-                () -> restTemplate.getForEntity(server.baseUrl() + "/api/mapping-reset", String.class));
+                () -> restClient.get().uri(server.baseUrl() + "/api/mapping-reset").retrieve().toEntity(String.class));
     }
 
     @Test

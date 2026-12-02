@@ -108,6 +108,47 @@ class AdharTracingAutoConfigurationTest {
                 });
     }
 
+    /**
+     * The Zipkin exporter is pinned to its final release (1.64.0) while the SDK moves on with
+     * Spring Boot; prove it still links and delivers a span against the current SDK.
+     */
+    @Test
+    void zipkinExporterDeliversSpans() throws Exception {
+        java.util.List<String> bodies = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.sun.net.httpserver.HttpServer zipkin =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        zipkin.createContext("/api/v2/spans", exchange -> {
+            java.io.InputStream body = exchange.getRequestBody();
+            if ("gzip".equalsIgnoreCase(exchange.getRequestHeaders().getFirst("Content-Encoding"))) {
+                body = new java.util.zip.GZIPInputStream(body); // the exporter compresses by default
+            }
+            bodies.add(new String(body.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(202, -1);
+            exchange.close();
+        });
+        zipkin.start();
+        try {
+            contextRunner
+                    .withPropertyValues(
+                            "adhar.tracing.enabled=true",
+                            "adhar.tracing.open-telemetry.enabled=false",
+                            "adhar.tracing.sampling.probability=1.0",
+                            "adhar.tracing.zipkin.enabled=true",
+                            "adhar.tracing.zipkin.base-url=http://127.0.0.1:" + zipkin.getAddress().getPort())
+                    .run(context -> {
+                        assertThat(context).hasNotFailed();
+                        io.opentelemetry.sdk.OpenTelemetrySdk sdk =
+                                (io.opentelemetry.sdk.OpenTelemetrySdk) context.getBean(OpenTelemetry.class);
+                        sdk.getTracer("zipkin-test").spanBuilder("zipkin-export-check").startSpan().end();
+                        assertThat(sdk.getSdkTracerProvider().forceFlush()
+                                .join(10, java.util.concurrent.TimeUnit.SECONDS).isSuccess()).isTrue();
+                    });
+        } finally {
+            zipkin.stop(0);
+        }
+        assertThat(bodies).anySatisfy(body -> assertThat(body).contains("zipkin-export-check"));
+    }
+
     @Test
     void testJaegerConfiguration() {
         contextRunner

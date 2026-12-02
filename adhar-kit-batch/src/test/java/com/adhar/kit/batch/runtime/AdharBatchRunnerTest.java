@@ -383,7 +383,7 @@ class AdharBatchRunnerTest extends RunnerFixture {
         assertThat(outcome.exitCode()).isZero();
         assertThat(outcome.reason()).isEqualTo(RunOutcome.DUPLICATE);
         assertThat(jobRepository.getJobExecution(running.getId()).getStatus()).isEqualTo(BatchStatus.STARTED);
-        assertThat(summaryJson().get("instanceId").asLong()).isEqualTo(running.getJobInstance().getInstanceId());
+        assertThat(summaryJson().get("instanceId").asLong()).isEqualTo(running.getJobInstance().getId());
     }
 
     @Test
@@ -516,7 +516,7 @@ class AdharBatchRunnerTest extends RunnerFixture {
             @Override
             public void chunkCommitted(org.springframework.batch.core.step.StepExecution execution, long items) {
                 forward.chunkCommitted(execution, items);
-                lease.find(execution.getJobExecutionId()).ifPresent(seen::add);
+                lease.find(execution.getJobExecution().getId()).ifPresent(seen::add);
             }
 
             @Override

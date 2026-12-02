@@ -65,8 +65,8 @@ class RestartScenarioTest {
                 .assertResumedFromLastCommit("copyStep", 25)
                 .assertExactlyOnce(jdbc, "target_items", "id", 25);
 
-        assertThat(outcome.failed().getJobInstance().getInstanceId())
-                .isEqualTo(outcome.restarted().getJobInstance().getInstanceId());
+        assertThat(outcome.failed().getJobInstance().getId())
+                .isEqualTo(outcome.restarted().getJobInstance().getId());
         assertThat(outcome.stepHistory("copyStep")).containsExactly(BatchStatus.FAILED, BatchStatus.COMPLETED);
     }
 

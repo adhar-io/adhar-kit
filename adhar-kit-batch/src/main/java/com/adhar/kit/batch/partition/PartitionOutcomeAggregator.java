@@ -116,7 +116,7 @@ public class PartitionOutcomeAggregator implements StepExecutionAggregator {
     }
 
     private boolean stopWasRequested(StepExecution result) {
-        JobExecution current = jobRepository.getJobExecution(result.getJobExecutionId());
+        JobExecution current = jobRepository.getJobExecution(result.getJobExecution().getId());
         BatchStatus status = current != null ? current.getStatus() : result.getJobExecution().getStatus();
         return status == BatchStatus.STOPPING || status == BatchStatus.STOPPED;
     }

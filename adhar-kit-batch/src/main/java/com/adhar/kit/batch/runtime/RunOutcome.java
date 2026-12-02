@@ -132,7 +132,7 @@ public record RunOutcome(Kind kind, String reason, int exitCode, JobExecution ex
          */
         public static Command on(String verb, JobExecution execution) {
             return execution == null ? new Command(verb, null, null, null, Map.of())
-                    : new Command(verb, execution.getJobInstance().getInstanceId(), execution.getId(),
+                    : new Command(verb, execution.getJobInstance().getId(), execution.getId(),
                     execution.getStatus().name(), Map.of());
         }
 

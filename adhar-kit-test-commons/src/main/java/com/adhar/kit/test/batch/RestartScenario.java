@@ -108,9 +108,9 @@ public final class RestartScenario {
             throw new AssertionError("The restart should COMPLETE but ended " + restarted.getStatus() + " "
                     + restarted.getAllFailureExceptions());
         }
-        if (!Objects.equals(failed.getJobInstance().getInstanceId(), restarted.getJobInstance().getInstanceId())) {
-            throw new AssertionError("The restart started a NEW JobInstance (" + restarted.getJobInstance().getInstanceId()
-                    + " instead of " + failed.getJobInstance().getInstanceId()
+        if (!Objects.equals(failed.getJobInstance().getId(), restarted.getJobInstance().getId())) {
+            throw new AssertionError("The restart started a NEW JobInstance (" + restarted.getJobInstance().getId()
+                    + " instead of " + failed.getJobInstance().getId()
                     + "): does the job have an incrementer, or do the parameters differ?");
         }
         return new Outcome(failed, restarted);

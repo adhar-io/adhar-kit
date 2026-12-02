@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.logging.LoggingInitializationContext;
 import org.springframework.boot.logging.LoggingSystem;
@@ -92,5 +93,32 @@ class LogbackSpringConfigurationTest {
                 .withProperty("adhar.logging.console.json", "false")
                 .withProperty("adhar.logging.file.enabled", "false"));
         assertThat(appenders(root)).extracting(Appender::getName).containsExactly("CONSOLE_TEXT");
+    }
+
+    // The <if> branches are chosen by PropertyIsTrueCondition (Logback 1.6 ignores the old
+    // Janino condition="..." attribute and ran neither branch, leaving NO appenders).
+
+    @Test
+    void switchesAreCaseInsensitiveLikeTheFormerJaninoExpressions() {
+        Logger root = initialize(new MockEnvironment()
+                .withProperty("adhar.logging.console.json", "FALSE")
+                .withProperty("adhar.logging.file.enabled", "False"));
+        assertThat(appenders(root)).extracting(Appender::getName).containsExactly("CONSOLE_TEXT");
+    }
+
+    @Test
+    void disabledConsoleAndFileLeaveNoAppenders() {
+        Logger root = initialize(new MockEnvironment()
+                .withProperty("adhar.logging.console.enabled", "false")
+                .withProperty("adhar.logging.file.enabled", "false"));
+        assertThat(appenders(root)).isEmpty();
+    }
+
+    @Test
+    void enabledFileAddsTheJsonFileAppender(@TempDir java.nio.file.Path logs) {
+        Logger root = initialize(new MockEnvironment()
+                .withProperty("logging.file.path", logs.toString())
+                .withProperty("adhar.logging.file.enabled", "TRUE"));
+        assertThat(appenders(root)).extracting(Appender::getName).containsExactly("CONSOLE_JSON", "ASYNC_FILE_JSON");
     }
 }

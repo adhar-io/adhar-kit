@@ -115,7 +115,7 @@ public class BatchRunEventPublisher implements BatchRunObserver {
     }
 
     private static Long instanceId(JobExecution execution) {
-        return execution.getJobInstance().getInstanceId();
+        return execution.getJobInstance().getId();
     }
 
     private static Duration duration(JobExecution execution) {

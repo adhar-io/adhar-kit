@@ -59,8 +59,11 @@
     <springProperty scope="context" name="LOGSTASH_TCP" source="adhar.logging.logstash.tcp" defaultValue="true"/>
     <springProperty scope="context" name="LOGSTASH_QUEUE_SIZE" source="adhar.logging.logstash.queue-size" defaultValue="512"/>
 
-    <!-- Janino is required for conditional processing in logback -->
-    <springProperty scope="context" name="JANINO_AVAILABLE" source="adhar.logging.janino-available" defaultValue="false"/>
+    <!-- Conditionals use <condition class="...PropertyIsTrueCondition">, not Janino: Logback 1.6
+         (Spring Boot 4.2) ignores the <if condition="..."> attribute and would run no branch.
+         Each <condition> must be the IMMEDIATELY PRECEDING SIBLING of its <if>: Logback reads the
+         branch decision off its object stack when the <if> starts, so a <condition> nested inside
+         the <if> is evaluated too late and its result is consumed by the NEXT <if>. -->
 
     <!-- Syslog properties -->
     <springProperty scope="context" name="SYSLOG_ENABLED" source="adhar.logging.syslog.enabled" defaultValue="false"/>
@@ -92,9 +95,11 @@
          sync (or refactor to an <include>d fragment). -->
 
     <!-- Console appender -->
-    <if condition='property("CONSOLE_ENABLED").equalsIgnoreCase("true")'>
+    <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>CONSOLE_ENABLED</key></condition>
+    <if>
         <then>
-            <if condition='property("CONSOLE_JSON").equalsIgnoreCase("true")'>
+            <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>CONSOLE_JSON</key></condition>
+            <if>
                 <then>
                     <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
                         <encoder class="com.adhar.adharkit.logging.encoder.MaskingJsonEncoder">
@@ -129,9 +134,11 @@
     </if>
 
     <!-- File appender -->
-    <if condition='property("FILE_ENABLED").equalsIgnoreCase("true")'>
+    <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>FILE_ENABLED</key></condition>
+    <if>
         <then>
-            <if condition='property("FILE_JSON").equalsIgnoreCase("true")'>
+            <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>FILE_JSON</key></condition>
+            <if>
                 <then>
                     <appender name="FILE_JSON" class="ch.qos.logback.core.rolling.RollingFileAppender">
                         <file>${LOG_PATH}/${APP_NAME}.json.log</file>
@@ -200,9 +207,11 @@
     </if>
 
     <!-- Logstash appender -->
-    <if condition='property("LOGSTASH_ENABLED").equalsIgnoreCase("true")'>
+    <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>LOGSTASH_ENABLED</key></condition>
+    <if>
         <then>
-            <if condition='property("LOGSTASH_TCP").equalsIgnoreCase("true")'>
+            <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>LOGSTASH_TCP</key></condition>
+            <if>
                 <then>
                     <appender name="LOGSTASH" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
                         <destination>${LOGSTASH_HOST}:${LOGSTASH_PORT}</destination>
@@ -259,7 +268,8 @@
     <!-- Note: Graylog appender is not included in this version -->
 
     <!-- Syslog appender -->
-    <if condition='property("SYSLOG_ENABLED").equalsIgnoreCase("true")'>
+    <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>SYSLOG_ENABLED</key></condition>
+    <if>
         <then>
             <appender name="SYSLOG" class="ch.qos.logback.classic.net.SyslogAppender">
                 <syslogHost>${SYSLOG_HOST}</syslogHost>
@@ -275,9 +285,11 @@
     <!-- Root logger configuration -->
     <root level="${ROOT_LOG_LEVEL}">
         <!-- Console appender reference (if enabled) -->
-        <if condition='property("CONSOLE_ENABLED").equalsIgnoreCase("true")'>
+        <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>CONSOLE_ENABLED</key></condition>
+        <if>
             <then>
-                <if condition='property("CONSOLE_JSON").equalsIgnoreCase("true")'>
+                <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>CONSOLE_JSON</key></condition>
+                <if>
                     <then>
                         <appender-ref ref="CONSOLE_JSON" />
                     </then>
@@ -289,9 +301,11 @@
         </if>
 
         <!-- File appender reference (if enabled) -->
-        <if condition='property("FILE_ENABLED").equalsIgnoreCase("true")'>
+        <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>FILE_ENABLED</key></condition>
+        <if>
             <then>
-                <if condition='property("FILE_JSON").equalsIgnoreCase("true")'>
+                <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>FILE_JSON</key></condition>
+                <if>
                     <then>
                         <appender-ref ref="ASYNC_FILE_JSON" />
                     </then>
@@ -303,14 +317,16 @@
         </if>
 
         <!-- Logstash appender reference (if enabled) -->
-        <if condition='property("LOGSTASH_ENABLED").equalsIgnoreCase("true")'>
+        <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>LOGSTASH_ENABLED</key></condition>
+        <if>
             <then>
                 <appender-ref ref="LOGSTASH" />
             </then>
         </if>
 
         <!-- Syslog appender reference (if enabled) -->
-        <if condition='property("SYSLOG_ENABLED").equalsIgnoreCase("true")'>
+        <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>SYSLOG_ENABLED</key></condition>
+        <if>
             <then>
                 <appender-ref ref="SYSLOG" />
             </then>
@@ -318,7 +334,8 @@
     </root>
 
     <!-- Environment-specific configurations -->
-    <if condition='property("USE_ENV_SPECIFIC_LEVELS").equalsIgnoreCase("true")'>
+    <condition class="com.adhar.adharkit.logging.logback.PropertyIsTrueCondition"><key>USE_ENV_SPECIFIC_LEVELS</key></condition>
+    <if>
         <then>
             <springProfile name="dev,default">
                 <logger name="org.springframework" level="${DEV_SPRING_LEVEL}"/>

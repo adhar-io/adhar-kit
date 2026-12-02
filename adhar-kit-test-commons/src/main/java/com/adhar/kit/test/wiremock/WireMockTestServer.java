@@ -23,7 +23,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 /**
  * Richer HTTP stubbing helper built on top of WireMock, going beyond what
  * {@link com.adhar.kit.test.mock.MockRestServer} offers (which only wraps Spring's
- * {@code MockRestServiceServer} around a single {@code RestTemplate}).
+ * {@code MockRestServiceServer} around a single {@code RestClient}).
  *
  * <p>Unlike the package-private WireMock helper in {@code CustomAssertions}, this class is
  * instance-based and never touches WireMock's global static default client, so multiple

@@ -19,7 +19,8 @@
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
-                <version>2025.0.0</version>
+                <!-- Spring Cloud 2026.0.x is the train for Spring Boot 4.2 (was 2025.0.0, the Boot 3.5 train) -->
+                <version>2026.0.0</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

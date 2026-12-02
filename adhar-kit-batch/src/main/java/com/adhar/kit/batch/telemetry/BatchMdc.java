@@ -64,7 +64,7 @@ public class BatchMdc implements BatchRunObserver, Ordered {
     public static Map<String, String> jobContext(JobExecution execution) {
         Map<String, String> context = new LinkedHashMap<>();
         context.put(JOB, execution.getJobInstance().getJobName());
-        context.put(INSTANCE, String.valueOf(execution.getJobInstance().getInstanceId()));
+        context.put(INSTANCE, String.valueOf(execution.getJobInstance().getId()));
         context.put(EXECUTION, String.valueOf(execution.getId()));
         LocalDate businessDate = DeadLetterSkipListener.businessDate(execution.getJobParameters());
         if (businessDate != null) {

@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.partition.PartitionStep;
 import org.springframework.batch.core.partition.support.SimpleStepExecutionSplitter;
-import org.springframework.batch.core.step.Step;
+import org.springframework.batch.core.BatchConstants;
 import org.springframework.batch.core.step.StepExecution;
 
 import java.io.IOException;
@@ -142,7 +142,7 @@ public class TerminationSummaryWriter {
                 : execution != null ? execution.getJobInstance().getJobName() : "";
         json.text("job", job);
         json.text("batchJob", context != null ? context.batchJobName() : job);
-        Long instanceId = execution != null ? Long.valueOf(execution.getJobInstance().getInstanceId())
+        Long instanceId = execution != null ? Long.valueOf(execution.getJobInstance().getId())
                 : outcome.instanceId();
         if (instanceId != null) {
             json.number("instanceId", instanceId);
@@ -214,7 +214,7 @@ public class TerminationSummaryWriter {
 
     /** A step whose execution split partitions: PartitionStep records its type, its splitter the grid size. */
     private static boolean isPartitionManager(StepExecution step) {
-        return PartitionStep.class.getName().equals(step.getExecutionContext().get(Step.STEP_TYPE_KEY))
+        return PartitionStep.class.getName().equals(step.getExecutionContext().get(BatchConstants.BATCH_STEP_TYPE))
                 || step.getExecutionContext().containsKey(SimpleStepExecutionSplitter.class.getSimpleName() + ".GRID_SIZE");
     }
 

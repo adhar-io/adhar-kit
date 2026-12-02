@@ -2,8 +2,8 @@ package com.adhar.kit.docs;
 
 import com.adhar.kit.docs.api.ApiDocsService;
 import com.adhar.kit.docs.export.OpenApiSpecExporter;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.URI;
@@ -783,7 +783,7 @@ public class ApiDocsFacade implements ApiDocsService {
                 Map<String, String> endpoint = new HashMap<>();
                 endpoint.put("method", method.toUpperCase());
                 endpoint.put("path", path);
-                endpoint.put("summary", operation.path("summary").asText(""));
+                endpoint.put("summary", operation.path("summary").asString(""));
                 endpoints.add(endpoint);
             }
         }

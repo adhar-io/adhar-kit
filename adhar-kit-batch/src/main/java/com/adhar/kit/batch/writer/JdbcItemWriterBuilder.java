@@ -43,9 +43,12 @@ public final class JdbcItemWriterBuilder {
      * @return a pre-configured builder ready for the {@code sql(...)} call
      */
     public static <T> JdbcBatchItemWriterBuilder<T> beanMappedWriter(DataSource dataSource) {
-        return new JdbcBatchItemWriterBuilder<T>()
-                .dataSource(dataSource)
-                .beanMapped();
+        // Spring Batch 6.1's beanMapped()/columnMapped() returns a stage view that configures this builder in place;
+        // the builder itself is returned so callers can keep customizing it.
+        JdbcBatchItemWriterBuilder<T> builder = new JdbcBatchItemWriterBuilder<T>()
+                .dataSource(dataSource);
+        builder.beanMapped();
+        return builder;
     }
 
     /**
@@ -57,9 +60,12 @@ public final class JdbcItemWriterBuilder {
      * @return a pre-configured builder ready for the {@code sql(...)} call
      */
     public static <T> JdbcBatchItemWriterBuilder<T> columnMappedWriter(DataSource dataSource) {
-        return new JdbcBatchItemWriterBuilder<T>()
-                .dataSource(dataSource)
-                .columnMapped();
+        // Spring Batch 6.1's beanMapped()/columnMapped() returns a stage view that configures this builder in place;
+        // the builder itself is returned so callers can keep customizing it.
+        JdbcBatchItemWriterBuilder<T> builder = new JdbcBatchItemWriterBuilder<T>()
+                .dataSource(dataSource);
+        builder.columnMapped();
+        return builder;
     }
 
     /**

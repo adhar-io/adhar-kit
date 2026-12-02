@@ -208,7 +208,7 @@ public class PartitionPlanSplitter implements StepExecutionSplitter {
                     + "intervention is probably necessary.");
         }
         if (status == BatchStatus.COMPLETED) {
-            return allowStartIfComplete || manager.getJobExecutionId() == last.getJobExecutionId();
+            return allowStartIfComplete || manager.getJobExecution().getId() == last.getJobExecution().getId();
         }
         if (status == BatchStatus.STOPPED || status == BatchStatus.FAILED) {
             return true;

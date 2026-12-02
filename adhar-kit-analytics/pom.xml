@@ -71,7 +71,8 @@
         <dependency>
             <groupId>com.opencsv</groupId>
             <artifactId>opencsv</artifactId>
-            <version>5.9</version>
+            <!-- 5.12.0+: commons-beanutils 1.11.0 (5.9 brought 1.9.4, HIGH CVE-2025-48734) -->
+            <version>5.12.0</version>
             <optional>true</optional>
         </dependency>
 

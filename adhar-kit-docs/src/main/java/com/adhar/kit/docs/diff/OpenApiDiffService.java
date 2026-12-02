@@ -1,8 +1,8 @@
 package com.adhar.kit.docs.diff;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 import io.swagger.v3.core.util.Json;
 import io.swagger.v3.oas.models.OpenAPI;
 import lombok.extern.slf4j.Slf4j;
@@ -59,7 +59,7 @@ public class OpenApiDiffService {
     private static final int MAX_SCHEMA_DEPTH = 50;
 
     private final ObjectMapper jsonMapper = new ObjectMapper();
-    private final ObjectMapper yamlMapper = new ObjectMapper(new YAMLFactory());
+    private final ObjectMapper yamlMapper = new YAMLMapper();
 
     /**
      * Compares two already-parsed OpenAPI documents.
@@ -208,8 +208,8 @@ public class OpenApiDiffService {
         Map<String, JsonNode> byKey = new java.util.LinkedHashMap<>();
         if (params.isArray()) {
             for (JsonNode param : params) {
-                String name = param.path("name").asText("");
-                String in = param.path("in").asText("");
+                String name = param.path("name").asString("");
+                String in = param.path("in").asString("");
                 if (!name.isEmpty()) {
                     byKey.put(in.isEmpty() ? name : in + ":" + name, param);
                 }
@@ -281,10 +281,10 @@ public class OpenApiDiffService {
 
     private String typeOf(JsonNode schema) {
         if (schema.hasNonNull("$ref")) {
-            return schema.get("$ref").asText();
+            return schema.get("$ref").asString();
         }
         if (schema.hasNonNull("type")) {
-            return schema.get("type").asText();
+            return schema.get("type").asString();
         }
         return null;
     }
@@ -314,7 +314,7 @@ public class OpenApiDiffService {
         Set<String> values = new LinkedHashSet<>();
         if (enumNode.isArray()) {
             for (JsonNode value : enumNode) {
-                values.add(value.asText());
+                values.add(value.asString());
             }
         }
         return values;

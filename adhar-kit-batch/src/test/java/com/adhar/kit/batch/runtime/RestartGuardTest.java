@@ -103,8 +103,8 @@ class RestartGuardTest {
     @Test
     @DisplayName("a flow step whose flow cannot be read makes the job one that is not judged")
     void unreadableFlowStep() {
-        // FlowStep's own constructor drops its flow (Spring Batch 6.0.4); the builder sets it.
-        FlowStep wrapper = new FlowStep(new FlowBuilder<Flow>("inner").start(step("inner-1")).build());
+        // A FlowStep built by hand without setFlow(...): there is no flow to list.
+        FlowStep wrapper = new FlowStep(repository);
         wrapper.setName("wrapper");
         Job job = new JobBuilder("j", repository).start(step("first")).next(wrapper).build();
 

@@ -309,7 +309,7 @@ class BatchOperatorTest {
             JobExecution restarted = real.restart(real.findExecution(failed.getId()).orElseThrow());
 
             assertThat(restarted.getStatus()).isEqualTo(BatchStatus.COMPLETED);
-            assertThat(restarted.getJobInstance().getInstanceId()).isEqualTo(failed.getJobInstance().getInstanceId());
+            assertThat(restarted.getJobInstance().getId()).isEqualTo(failed.getJobInstance().getId());
             assertThat(real.findExecutions(importJob, parameters)).extracting(JobExecution::getId)
                     .containsExactly(restarted.getId(), failed.getId());
             assertThat(real.findLastExecution(TestJobs.IMPORT_JOB, parameters)).get()

@@ -3,7 +3,7 @@
 **Automated health checks for enterprise microservices across all frameworks**
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0+-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2+-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Quarkus](https://img.shields.io/badge/Quarkus-3.x-blue.svg)](https://quarkus.io/)
 [![Micronaut](https://img.shields.io/badge/Micronaut-4.x-blue.svg)](https://micronaut.io/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
@@ -701,15 +701,15 @@ adhar:
 public class ExternalApiHealthIndicator implements AdharHealthIndicator {
     
     @Autowired
-    private RestTemplate restTemplate;
+    private RestClient restClient;
     
     @Override
     public Health check() {
         try {
-            ResponseEntity<String> response = restTemplate.getForEntity(
-                "https://api.example.com/health",
-                String.class
-            );
+            ResponseEntity<String> response = restClient.get()
+                .uri("https://api.example.com/health")
+                .retrieve()
+                .toEntity(String.class);
             
             if (response.getStatusCode().is2xxSuccessful()) {
                 return Health.up()

@@ -97,7 +97,7 @@ class BatchRunEventTest {
         BatchRunEvent.Completed completed = (BatchRunEvent.Completed) capture.events.get(1);
         assertThat(completed.getJobName()).isEqualTo(RunnerJobs.REPORT_JOB);
         assertThat(completed.getExecutionId()).isEqualTo(execution.getId());
-        assertThat(completed.getInstanceId()).isEqualTo(execution.getJobInstance().getInstanceId());
+        assertThat(completed.getInstanceId()).isEqualTo(execution.getJobInstance().getId());
         assertThat(completed.getDuration()).isGreaterThanOrEqualTo(java.time.Duration.ZERO);
         assertThat(completed.getParameters()).containsEntry("businessDate", "2026-11-03")
                 .containsEntry("region", "sg").containsEntry("note", "****").containsEntry("dbPassword", "****");

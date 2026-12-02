@@ -271,8 +271,8 @@ class RunnerGuardsTest extends RunnerFixture {
         RunOutcome corrected = run();
 
         assertThat(corrected.exitCode()).isZero();
-        assertThat(corrected.execution().getJobInstance().getInstanceId())
-                .isEqualTo(mismatch.execution().getJobInstance().getInstanceId());
+        assertThat(corrected.execution().getJobInstance().getId())
+                .isEqualTo(mismatch.execution().getJobInstance().getId());
         assertThat(corrected.execution().getStepExecutions()).singleElement()
                 .satisfies(step -> assertThat(step.getReadCount()).as("nothing left to read").isZero());
         assertThat(summaryJson().has("reason")).isFalse();
@@ -318,7 +318,7 @@ class RunnerGuardsTest extends RunnerFixture {
         assertThat(executionsOfReport("2026-11-10")).isEqualTo(1);
         JsonNode summary = summaryJson();
         assertThat(summary.get("reason").asText()).isEqualTo("definition-changed");
-        assertThat(summary.get("instanceId").asLong()).isEqualTo(failed.getJobInstance().getInstanceId());
+        assertThat(summary.get("instanceId").asLong()).isEqualTo(failed.getJobInstance().getId());
         assertThat(summary.has("executionId")).isFalse();
     }
 

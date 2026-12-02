@@ -3,7 +3,7 @@
 **Comprehensive testing utilities for microservices**
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0+-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2+-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Quarkus](https://img.shields.io/badge/Quarkus-3.x-blue.svg)](https://quarkus.io/)
 [![Micronaut](https://img.shields.io/badge/Micronaut-4.x-blue.svg)](https://micronaut.io/)
 [![Testcontainers](https://img.shields.io/badge/Testcontainers-1.19+-blue.svg)](https://www.testcontainers.org/)
@@ -190,6 +190,25 @@ class ExternalApiTest {
     }
 }
 ```
+
+### Spring RestClient mock (no server)
+
+`com.adhar.kit.test.mock.MockRestServer` wraps Spring's `MockRestServiceServer`. Bind it to the
+`RestClient.Builder` *before* building the client:
+
+```java
+RestClient.Builder builder = RestClient.builder();
+MockRestServer server = MockRestServer.create(builder)
+        .expectGet("http://example.com/users/1")
+        .respondWithJson("http://example.com/users/1", "{\"id\":1}");
+RestClient client = builder.build();
+
+// call the code under test with client ...
+server.verify();
+```
+
+`MockRestServer.create(RestTemplate)` still works but is deprecated for removal, as is
+`RestTemplate` itself in Spring Framework 7.1.
 
 ### WireMockTestServer (richer stubbing)
 

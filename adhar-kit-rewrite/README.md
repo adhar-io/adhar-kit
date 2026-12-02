@@ -10,7 +10,7 @@
 - **26 Pre-built Recipe Sets** across 10 categories
 - **Java Migrations** - Java 17, 21, 25 upgrades with language feature adoption
 - **Spring Boot Migrations** - Spring Boot 3.x and 4.x with starter renames and package moves
-- **Quarkus Migrations** - Quarkus 3.x with extension renames and Jakarta namespace
+- **Quarkus Migrations** - Quarkus 3.x to 4.0 with platform upgrade, extension renames, removed config keys and Jakarta namespace
 - **Micronaut Migrations** - Micronaut 4.x with Jakarta namespace and API changes
 - **Jakarta EE** - javax.* to jakarta.* for EE 10/11 compliance
 - **Cross-Framework** - Spring Boot to Quarkus, Spring Boot to Micronaut

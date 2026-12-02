@@ -44,11 +44,14 @@ public final class CsvItemReaderBuilder {
      * @return a pre-configured builder ready for further customization
      */
     public static <T> FlatFileItemReaderBuilder<T> csvReader(String filePath, Class<T> targetType) {
-        return new FlatFileItemReaderBuilder<T>()
+        // Spring Batch 6.1's fieldSetMapper(...) returns a stage view that configures this builder in place;
+        // the builder itself is returned so callers can keep customizing it.
+        FlatFileItemReaderBuilder<T> builder = new FlatFileItemReaderBuilder<T>()
                 .name(targetType.getSimpleName() + "CsvReader")
                 .resource(new FileSystemResource(filePath))
-                .delimited(delimited -> delimited.delimiter(DEFAULT_DELIMITER))
-                .fieldSetMapper(fieldSetMapper(targetType));
+                .delimited(delimited -> delimited.delimiter(DEFAULT_DELIMITER));
+        builder.fieldSetMapper(fieldSetMapper(targetType));
+        return builder;
     }
 
     /**
@@ -61,11 +64,14 @@ public final class CsvItemReaderBuilder {
      * @return a pre-configured builder ready for further customization
      */
     public static <T> FlatFileItemReaderBuilder<T> csvReader(String filePath, Class<T> targetType, String delimiter) {
-        return new FlatFileItemReaderBuilder<T>()
+        // Spring Batch 6.1's fieldSetMapper(...) returns a stage view that configures this builder in place;
+        // the builder itself is returned so callers can keep customizing it.
+        FlatFileItemReaderBuilder<T> builder = new FlatFileItemReaderBuilder<T>()
                 .name(targetType.getSimpleName() + "CsvReader")
                 .resource(new FileSystemResource(filePath))
-                .delimited(delimited -> delimited.delimiter(delimiter))
-                .fieldSetMapper(fieldSetMapper(targetType));
+                .delimited(delimited -> delimited.delimiter(delimiter));
+        builder.fieldSetMapper(fieldSetMapper(targetType));
+        return builder;
     }
 
     /**

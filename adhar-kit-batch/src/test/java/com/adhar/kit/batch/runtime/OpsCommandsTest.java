@@ -149,7 +149,7 @@ class OpsCommandsTest extends RunnerFixture {
         assertThat(summary.get("outcome").asText()).isEqualTo("completed");
         assertThat(summary.get("reason").asText()).isEqualTo("failed");
         assertThat(summary.get("executionId").asLong()).isEqualTo(failed.getId());
-        assertThat(summary.get("instanceId").asLong()).isEqualTo(failed.getJobInstance().getInstanceId());
+        assertThat(summary.get("instanceId").asLong()).isEqualTo(failed.getJobInstance().getId());
         assertThat(summary.get("status").asText()).isEqualTo("FAILED");
         assertThat(summary.has("read")).as("the business run's counts are not an ops run's").isFalse();
         assertThat(summary.has("steps")).isFalse();
@@ -295,8 +295,8 @@ class OpsCommandsTest extends RunnerFixture {
         business(RunnerJobs.REPORT_JOB, "{\"businessDate\":\"2026-11-09\"}");
         RunOutcome rerun = run();
         assertThat(rerun.kind()).isEqualTo(RunOutcome.Kind.COMPLETED);
-        assertThat(rerun.execution().getJobInstance().getInstanceId())
-                .isEqualTo(running.getJobInstance().getInstanceId());
+        assertThat(rerun.execution().getJobInstance().getId())
+                .isEqualTo(running.getJobInstance().getId());
     }
 
     @Test
@@ -457,7 +457,7 @@ class OpsCommandsTest extends RunnerFixture {
         podGone("reporter-stopping");
         RunOutcome restarted = run();
         assertThat(restarted.kind()).isEqualTo(RunOutcome.Kind.COMPLETED);
-        assertThat(restarted.execution().getJobInstance().getInstanceId()).isEqualTo(instance(stopped));
+        assertThat(restarted.execution().getJobInstance().getId()).isEqualTo(instance(stopped));
         assertThat(lease.find(stopped.getId())).as("the gone owner's lease is released").isEmpty();
         assertThat(events(com.adhar.kit.batch.event.BatchRunEvent.Recovered.class))
                 .as("nothing in the repository was recovered: it had ended").isEmpty();
@@ -518,7 +518,7 @@ class OpsCommandsTest extends RunnerFixture {
                 + "ORDER BY JOB_INSTANCE_ID", Long.class, RunnerJobs.REPORT_JOB);
         // d8 and d7 (the newest two), d6 (running), d4 (the newest FAILED); d1, d2, d3 and d5 are gone.
         assertThat(left).containsExactly(instance(d4), instance(d6), instance(d7),
-                d8.execution().getJobInstance().getInstanceId());
+                d8.execution().getJobInstance().getId());
         assertThat(jdbc.queryForList("SELECT JOB_EXECUTION_ID FROM BATCH_JOB_EXECUTION WHERE JOB_EXECUTION_ID IN (?, ?)",
                 Long.class, d1.getId(), d2.getId())).as("an older FAILED is not the newest").isEmpty();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM BATCH_STEP_EXECUTION WHERE JOB_EXECUTION_ID IN (?, ?)",
@@ -536,7 +536,7 @@ class OpsCommandsTest extends RunnerFixture {
     }
 
     private static long instance(JobExecution execution) {
-        return execution.getJobInstance().getInstanceId();
+        return execution.getJobInstance().getId();
     }
 
     private String summaryFields() {
@@ -892,8 +892,8 @@ class OpsCommandsTest extends RunnerFixture {
         OpsJobs.FAIL_WRITE.clear();
         RunOutcome restart = ledger("a");
         assertThat(restart.execution().getStatus()).isEqualTo(BatchStatus.COMPLETED);
-        assertThat(restart.execution().getJobInstance().getInstanceId())
-                .isEqualTo(failed.execution().getJobInstance().getInstanceId());
+        assertThat(restart.execution().getJobInstance().getId())
+                .isEqualTo(failed.execution().getJobInstance().getId());
         long first = failed.execution().getId();
         long second = restart.execution().getId();
         assertThat(pending(first)).as("the failed run's dead letter of entry 8").isEqualTo(1);

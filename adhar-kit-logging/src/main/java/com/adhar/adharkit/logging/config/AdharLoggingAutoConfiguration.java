@@ -95,10 +95,8 @@ public class AdharLoggingAutoConfiguration {
     /**
      * Constructor for AdharLoggingAutoConfiguration.
      * <p>
-     * Initializes the auto-configuration with the provided properties.
-     * During initialization, it checks if the Janino library is available on the classpath.
-     * Janino is used for conditional processing in logback configuration files, which enables
-     * more advanced logging configurations like conditional appenders.
+     * Initializes the auto-configuration with the provided properties. (logback-spring.xml's
+     * conditional appenders no longer need Janino; see {@code PropertyIsTrueCondition}.)
      *
      * @param properties the AdharLoggingProperties containing configuration settings
      */
@@ -108,16 +106,6 @@ public class AdharLoggingAutoConfiguration {
             properties.getAspects().isEnabled(),
             properties.getMasking().isEnabled(),
             properties.getTracing().isEnabled());
-
-        // Check if Janino is available for conditional processing in logback
-        try {
-            Class.forName("org.codehaus.janino.ExpressionEvaluator");
-            properties.setJaninoAvailable(true);
-            log.debug("Janino is available for conditional processing in logback");
-        } catch (ClassNotFoundException e) {
-            properties.setJaninoAvailable(false);
-            log.debug("Janino is not available for conditional processing in logback");
-        }
     }
 
     /**

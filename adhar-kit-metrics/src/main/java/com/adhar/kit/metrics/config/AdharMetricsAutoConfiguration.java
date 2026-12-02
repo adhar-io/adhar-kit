@@ -134,9 +134,14 @@ public class AdharMetricsAutoConfiguration {
 
     /**
      * Configures Prometheus-specific settings.
+     *
+     * <p>Keyed on the Prometheus 1.x registry ({@code io.micrometer.prometheusmetrics}).
+     * The legacy {@code io.micrometer.prometheus} simpleclient registry is gone from
+     * Micrometer 1.13+ / Spring Boot 4 and Quarkus 4, so conditioning on it meant
+     * this bean never registered.</p>
      */
     @Bean
-    @ConditionalOnClass(name = "io.micrometer.prometheus.PrometheusMeterRegistry")
+    @ConditionalOnClass(name = "io.micrometer.prometheusmetrics.PrometheusMeterRegistry")
     @ConditionalOnProperty(prefix = "adhar.metrics.prometheus", name = "enabled", havingValue = "true", matchIfMissing = true)
     public MeterRegistryPostProcessor prometheusMetricsPostProcessor() {
         return registry -> {

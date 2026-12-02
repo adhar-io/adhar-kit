@@ -273,6 +273,24 @@ class QuartzClusterTestContainerTest {
                 QuartzJobs.TICK_JOBS.stream().allMatch(job -> lastSlot(job).isAfter(time)));
     }
 
+    /**
+     * Waits for a moment when no replica runs a tick job, the last slot's fires are at least 1 s
+     * old (so their runs have registered) and the next slot is at least 1.5 s away, so that what
+     * comes next (closing every replica, cutting the database) interrupts no run.
+     * Seeing each job's latest run created is not enough: a run still in flight when the replicas
+     * close is stopped and resumed by the next replica as a second execution of its slot (the
+     * resume path {@link #aShutdownIsResumedByAnotherReplica()} covers), which an outage between
+     * slots is not about.
+     */
+    private void awaitNoTickRunInFlight(List<ConfigurableApplicationContext> replicas) {
+        long period = PERIOD * 1000L;
+        await().atMost(60, TimeUnit.SECONDS).pollInterval(Duration.ofMillis(20)).until(() -> {
+            long intoPeriod = System.currentTimeMillis() % period;
+            return intoPeriod >= 1000 && intoPeriod <= period - 1500 && replicas.stream()
+                    .allMatch(replica -> replica.getBean(QuartzSchedulerEngine.class).runningJobs().isEmpty());
+        });
+    }
+
     /** The grid's slots strictly between two instants. */
     private static List<Instant> slotsBetween(Instant after, Instant before) {
         List<Instant> slots = new ArrayList<>();
@@ -329,6 +347,7 @@ class QuartzClusterTestContainerTest {
         ConfigurableApplicationContext first = replica("a", triggers);
         ConfigurableApplicationContext second = replica("b", triggers);
         awaitEveryTickJobRanASlotAfter(Instant.now());
+        awaitNoTickRunInFlight(List.of(first, second));
         first.close();
         second.close();
         Map<String, Instant> lastBefore = new LinkedHashMap<>();
@@ -365,8 +384,9 @@ class QuartzClusterTestContainerTest {
         properties.put("spring.datasource.hikari.validation-timeout", "500");
         properties.put("spring.quartz.properties.org.quartz.scheduler.dbFailureRetryInterval", "1000");
         properties.put("spring.quartz.properties.org.quartz.jobStore.dbRetryInterval", "1000");
-        replica(proxy.through(url), "a", properties);
+        ConfigurableApplicationContext only = replica(proxy.through(url), "a", properties);
         awaitEveryTickJobRanASlotAfter(Instant.now());
+        awaitNoTickRunInFlight(List.of(only));
 
         proxy.cut();
         Instant cut = Instant.now();

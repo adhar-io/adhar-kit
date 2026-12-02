@@ -42,7 +42,7 @@ public class BatchJobLoggerObserver implements BatchRunObserver {
 
     @Override
     public void stepStarted(StepExecution execution) {
-        BatchJobRun run = runs.get(execution.getJobExecutionId());
+        BatchJobRun run = runs.get(execution.getJobExecution().getId());
         if (run != null) {
             run.startStep(execution.getStepName());
         }
@@ -50,7 +50,7 @@ public class BatchJobLoggerObserver implements BatchRunObserver {
 
     @Override
     public void chunkCommitted(StepExecution execution, long items) {
-        BatchJobRun run = runs.get(execution.getJobExecutionId());
+        BatchJobRun run = runs.get(execution.getJobExecution().getId());
         if (run != null) {
             for (long i = 0; i < items; i++) {
                 run.itemProcessed();
@@ -60,7 +60,7 @@ public class BatchJobLoggerObserver implements BatchRunObserver {
 
     @Override
     public void itemSkipped(StepExecution execution, SkipPhase phase, Throwable error) {
-        BatchJobRun run = execution != null ? runs.get(execution.getJobExecutionId()) : null;
+        BatchJobRun run = execution != null ? runs.get(execution.getJobExecution().getId()) : null;
         if (run != null) {
             run.itemSkipped();
         }
@@ -68,7 +68,7 @@ public class BatchJobLoggerObserver implements BatchRunObserver {
 
     @Override
     public void stepFinished(StepExecution execution) {
-        BatchJobRun run = runs.get(execution.getJobExecutionId());
+        BatchJobRun run = runs.get(execution.getJobExecution().getId());
         if (run != null) {
             run.completeStep();
         }

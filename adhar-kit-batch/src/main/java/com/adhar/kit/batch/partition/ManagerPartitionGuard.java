@@ -111,7 +111,7 @@ public class ManagerPartitionGuard implements StepExecutionListener {
     }
 
     private void fence(StepExecution manager) {
-        JobExecution current = jobRepository.getJobExecution(manager.getJobExecutionId());
+        JobExecution current = jobRepository.getJobExecution(manager.getJobExecution().getId());
         if (current == null) {
             return;
         }

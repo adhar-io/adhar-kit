@@ -64,10 +64,8 @@ public record LocalPartitioning(int gridSize, int threads) {
     public TaskExecutorPartitionHandler handler(Step worker) {
         SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor(THREAD_PREFIX);
         executor.setConcurrencyLimit(threads);
-        TaskExecutorPartitionHandler handler = new TaskExecutorPartitionHandler();
-        handler.setStep(worker);
+        TaskExecutorPartitionHandler handler = new TaskExecutorPartitionHandler(worker, executor);
         handler.setGridSize(gridSize);
-        handler.setTaskExecutor(executor);
         return handler;
     }
 

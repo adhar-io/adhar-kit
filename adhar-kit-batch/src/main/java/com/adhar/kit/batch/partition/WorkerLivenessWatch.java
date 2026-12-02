@@ -72,7 +72,7 @@ public class WorkerLivenessWatch {
         if (!lookup.isAvailable()) {
             return () -> { };
         }
-        long jobExecutionId = manager.getJobExecutionId();
+        long jobExecutionId = manager.getJobExecution().getId();
         ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "batch-worker-watch");
             thread.setDaemon(true);

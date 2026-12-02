@@ -59,10 +59,10 @@ class DocsAutoConfigurationTest {
                     assertThat(context).hasSingleBean(AsyncApiDocument.class);
 
                     AsyncApiDocument doc = context.getBean(AsyncApiDocument.class);
-                    assertThat(doc.getRoot().path("info").path("title").asText())
+                    assertThat(doc.getRoot().path("info").path("title").asString())
                             .isEqualTo("Events API");
                     assertThat(doc.getRoot().path("channels").path("orderCreated")
-                            .path("address").asText()).isEqualTo("orders.created");
+                            .path("address").asString()).isEqualTo("orders.created");
                     assertThat(doc.getRoot().path("operations").has("orderCreatedSend")).isTrue();
                     assertThat(doc.getRoot().path("operations").has("orderCreatedReceive")).isTrue();
                 });

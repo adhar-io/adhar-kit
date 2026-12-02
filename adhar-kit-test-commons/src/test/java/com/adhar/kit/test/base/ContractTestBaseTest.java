@@ -5,7 +5,7 @@ import com.adhar.kit.test.contract.ContractVerificationResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.util.List;
 
@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Tests for {@link ContractTestBase}, exercising it as a real subclass. WireMock is embedded, so
  * no Docker is required: contracts are loaded from {@code src/test/resources/contracts}, served by
- * the embedded server, hit with {@link RestTemplate} (consumer side) and verified against actual
+ * the embedded server, hit with {@link RestClient} (consumer side) and verified against actual
  * payloads (provider side).
  *
  * @author Adhar Platform Team
@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DisplayName("ContractTestBase Tests")
 class ContractTestBaseTest extends ContractTestBase {
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestClient restClient = RestClient.create();
 
     @Test
     @DisplayName("loadContracts should stub every contract so the consumer sees the contracted response")
@@ -35,7 +35,7 @@ class ContractTestBaseTest extends ContractTestBase {
         assertEquals(2, contracts.size());
 
         ResponseEntity<String> response =
-                restTemplate.getForEntity(contractBaseUrl() + "/api/users/1", String.class);
+                restClient.get().uri(contractBaseUrl() + "/api/users/1").retrieve().toEntity(String.class);
 
         assertEquals(200, response.getStatusCode().value());
         assertTrue(response.getBody().contains("\"name\":\"John\""));

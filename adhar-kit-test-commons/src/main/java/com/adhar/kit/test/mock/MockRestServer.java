@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseActions;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.HashMap;
@@ -16,6 +17,15 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 /**
  * Utility class for creating and configuring mock REST servers in tests.
  *
+ * <p>Bind it to a {@link RestClient.Builder} <em>before</em> building the client, because
+ * binding swaps the builder's request factory and a client built earlier keeps the real one:</p>
+ *
+ * <pre>{@code
+ * RestClient.Builder builder = RestClient.builder();
+ * MockRestServer server = MockRestServer.create(builder);
+ * RestClient client = builder.build();
+ * }</pre>
+ *
  * @author Adhar Platform Team
  * @since 1.0.0
  */
@@ -25,14 +35,27 @@ public class MockRestServer {
     private final Map<String, ResponseActions> expectations = new HashMap<>();
 
     /**
-     * Create a MockRestServer for the given RestTemplate.
+     * Create a MockRestServer for the given {@link RestClient.Builder}. Build the
+     * {@link RestClient} from the builder after this call.
      */
-    public static MockRestServer create(RestTemplate restTemplate) {
-        return new MockRestServer(restTemplate);
+    public static MockRestServer create(RestClient.Builder restClientBuilder) {
+        return new MockRestServer(MockRestServiceServer.createServer(restClientBuilder));
     }
 
-    private MockRestServer(RestTemplate restTemplate) {
-        this.mockServer = MockRestServiceServer.createServer(restTemplate);
+    /**
+     * Create a MockRestServer for the given RestTemplate.
+     *
+     * @deprecated {@code RestTemplate} is deprecated for removal as of Spring Framework 7.1;
+     *             use {@link #create(RestClient.Builder)}.
+     */
+    @Deprecated(since = "0.1.0", forRemoval = true)
+    @SuppressWarnings("removal")
+    public static MockRestServer create(RestTemplate restTemplate) {
+        return new MockRestServer(MockRestServiceServer.createServer(restTemplate));
+    }
+
+    private MockRestServer(MockRestServiceServer mockServer) {
+        this.mockServer = mockServer;
     }
 
     /**

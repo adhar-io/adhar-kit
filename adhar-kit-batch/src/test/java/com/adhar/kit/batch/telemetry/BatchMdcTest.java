@@ -93,7 +93,7 @@ class BatchMdcTest {
                     .doesNotContainKey(BatchMdc.PARTITION);
             assertThat(seen.get("worker:partition1")).containsEntry(BatchMdc.JOB, "mdcJob")
                     .containsEntry(BatchMdc.STEP, "worker").containsEntry(BatchMdc.PARTITION, "partition1")
-                    .containsEntry(BatchMdc.INSTANCE, String.valueOf(execution.getJobInstance().getInstanceId()));
+                    .containsEntry(BatchMdc.INSTANCE, String.valueOf(execution.getJobInstance().getId()));
             assertThat(MDC.getCopyOfContextMap()).containsExactly(Map.entry("caller", "kept"));
         } finally {
             MDC.clear();

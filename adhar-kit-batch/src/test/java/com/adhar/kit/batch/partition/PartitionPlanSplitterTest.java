@@ -223,7 +223,7 @@ class PartitionPlanSplitterTest {
                         if (method.getName().equals("updateExecutionContext") && args[0] instanceof StepExecution step
                                 && step.getStepName().startsWith("worker:") && remaining.get() > 0
                                 && remaining.decrementAndGet() == 0) {
-                            planDurable = repository.getJobExecution(step.getJobExecutionId()).getStepExecutions().stream()
+                            planDurable = repository.getJobExecution(step.getJobExecution().getId()).getStepExecutions().stream()
                                     .filter(recorded -> recorded.getStepName().equals("manager")).findFirst()
                                     .map(manager -> manager.getExecutionContext().containsKey(PartitionPlanSplitter.PLAN))
                                     .orElse(false);

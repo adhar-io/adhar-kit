@@ -2,8 +2,8 @@
 
 [![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/adhar-platform/adhar-kit)
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.0-green.svg)](https://spring.io/projects/spring-boot)
-[![Quarkus](https://img.shields.io/badge/Quarkus-3.21+-blue.svg)](https://quarkus.io/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-green.svg)](https://spring.io/projects/spring-boot)
+[![Quarkus](https://img.shields.io/badge/Quarkus-4.0+-blue.svg)](https://quarkus.io/)
 [![Micronaut](https://img.shields.io/badge/Micronaut-4.8+-purple.svg)](https://micronaut.io/)
 [![Helidon](https://img.shields.io/badge/Helidon-4.2+-red.svg)](https://helidon.io/)
 [![Vert.x](https://img.shields.io/badge/Vert.x-4.5+-yellow.svg)](https://vertx.io/)
@@ -204,7 +204,7 @@ Enterprise applications have requirements that hobby projects don't. Adhar Kit a
 ### Prerequisites
 - Java 25 or later
 - Maven 3.9+
-- Spring Boot 4.0+ / Quarkus 3.21+ / Micronaut 4.8+ / Helidon 4.2+ / Vert.x 4.5+
+- Spring Boot 4.2+ / Quarkus 4.0+ / Micronaut 4.8+ / Helidon 4.2+ / Vert.x 4.5+
 
 ### Installation
 

@@ -1,9 +1,9 @@
 package com.adhar.kit.docs.asyncapi;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.dataformat.yaml.YAMLMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,7 +20,7 @@ class AsyncApiSpecExporterTest {
     private final AsyncApiSpecExporter exporter = new AsyncApiSpecExporter();
     private final AsyncApiGenerator generator = new AsyncApiGenerator();
     private final ObjectMapper jsonMapper = new ObjectMapper();
-    private final ObjectMapper yamlMapper = new ObjectMapper(new YAMLFactory());
+    private final ObjectMapper yamlMapper = new YAMLMapper();
 
     private AsyncApiDocument sampleDocument() {
         return generator.generate("Orders Events", "1.0.0", "Events",
@@ -35,8 +35,8 @@ class AsyncApiSpecExporterTest {
         assertThat(path).exists();
         assertThat(path.getFileName().toString()).isEqualTo("asyncapi.json");
         JsonNode node = jsonMapper.readTree(Files.readString(path));
-        assertThat(node.path("asyncapi").asText()).isEqualTo("3.0.0");
-        assertThat(node.path("info").path("title").asText()).isEqualTo("Orders Events");
+        assertThat(node.path("asyncapi").asString()).isEqualTo("3.0.0");
+        assertThat(node.path("info").path("title").asString()).isEqualTo("Orders Events");
     }
 
     @Test
@@ -45,7 +45,7 @@ class AsyncApiSpecExporterTest {
         assertThat(path).exists();
         assertThat(path.getFileName().toString()).isEqualTo("asyncapi.yaml");
         JsonNode node = yamlMapper.readTree(Files.readString(path));
-        assertThat(node.path("asyncapi").asText()).isEqualTo("3.0.0");
+        assertThat(node.path("asyncapi").asString()).isEqualTo("3.0.0");
     }
 
     @Test
@@ -69,9 +69,9 @@ class AsyncApiSpecExporterTest {
     @Test
     void toJsonAndToYamlProduceParsableContent() throws IOException {
         AsyncApiDocument doc = sampleDocument();
-        assertThat(jsonMapper.readTree(exporter.toJson(doc)).path("asyncapi").asText())
+        assertThat(jsonMapper.readTree(exporter.toJson(doc)).path("asyncapi").asString())
                 .isEqualTo("3.0.0");
-        assertThat(yamlMapper.readTree(exporter.toYaml(doc)).path("asyncapi").asText())
+        assertThat(yamlMapper.readTree(exporter.toYaml(doc)).path("asyncapi").asString())
                 .isEqualTo("3.0.0");
     }
 

@@ -15,12 +15,13 @@
     <description>Adhar Platform - Distributed Tracing Starter with OpenTelemetry, Zipkin, and Jaeger support</description>
 
     <properties>
-        <opentelemetry.version>1.63.0</opentelemetry.version>
         <opentelemetry-instrumentation.version>2.29.0</opentelemetry-instrumentation.version>
-        <micrometer-tracing.version>1.7.0</micrometer-tracing.version>
+        <!-- opentelemetry.version comes from adhar-kit-parent and micrometer-tracing.version
+             from Spring Boot; redefining either here overrides Boot. -->
         <zipkin-reporter.version>3.5.3</zipkin-reporter.version>
+        <!-- Final release of io.opentelemetry:opentelemetry-exporter-zipkin (EOL after 1.64.0). -->
+        <opentelemetry-exporter-zipkin.version>1.64.0</opentelemetry-exporter-zipkin.version>
         <brave.version>6.3.1</brave.version>
-        <quarkus.version>3.37.0</quarkus.version>
         <micronaut.version>5.0.2</micronaut.version>
         <datasource-micrometer.version>2.3.0</datasource-micrometer.version>
     </properties>
@@ -40,9 +41,9 @@
             </dependency>
             <!-- Then Spring Boot's own versions, ahead of the Quarkus and Micronaut BOMs.
                  Those pinned Micrometer 1.16 / Micrometer Tracing 1.6 here while every
-                 application resolves Boot's (1.17 / 1.7): the tests ran against a
-                 classpath no service ever has, and spring-boot-micrometer-tracing 4.1 is
-                 built against Micrometer Tracing 1.7. -->
+                 application resolves Boot's: the tests ran against a classpath no service
+                 ever has, and spring-boot-micrometer-tracing is built against Boot's own
+                 Micrometer Tracing (1.8 in Boot 4.2). -->
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-dependencies</artifactId>
@@ -210,7 +211,11 @@
         <dependency>
             <groupId>io.opentelemetry</groupId>
             <artifactId>opentelemetry-exporter-zipkin</artifactId>
-            <version>${opentelemetry.version}</version>
+            <!-- OpenTelemetry stopped publishing the Zipkin exporter after 1.64.0, and Spring Boot
+                 4.2 dropped OTel-based Zipkin export. Pinned to the final release; exercised
+                 against the current SDK by AdharTracingAutoConfigurationTest#zipkinExporterDeliversSpans.
+                 Prefer OTLP (Zipkin servers accept it via zipkin-module-otel). -->
+            <version>${opentelemetry-exporter-zipkin.version}</version>
             <optional>true</optional>
         </dependency>
         <dependency>

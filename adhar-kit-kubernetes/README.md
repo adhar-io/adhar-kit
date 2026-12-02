@@ -3,7 +3,7 @@
 **Comprehensive Kubernetes integration for enterprise microservices across all frameworks**
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0+-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2+-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Quarkus](https://img.shields.io/badge/Quarkus-3.x-blue.svg)](https://quarkus.io/)
 [![Micronaut](https://img.shields.io/badge/Micronaut-4.x-blue.svg)](https://micronaut.io/)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-1.28%2B-blue.svg)](https://kubernetes.io/)
@@ -560,7 +560,7 @@ public class PaymentServiceClient {
     private KubernetesClient kubernetesClient;
     
     @Autowired
-    private RestTemplate restTemplate;
+    private RestClient restClient;
     
     public PaymentResponse processPayment(PaymentRequest request) {
         // Discover payment service instances
@@ -582,7 +582,7 @@ public class PaymentServiceClient {
         
         String url = "http://" + endpoint.getIp() + ":" + endpoint.getPort() + "/payment";
         
-        return restTemplate.postForObject(url, request, PaymentResponse.class);
+        return restClient.post().uri(url).body(request).retrieve().body(PaymentResponse.class);
     }
 }
 ```

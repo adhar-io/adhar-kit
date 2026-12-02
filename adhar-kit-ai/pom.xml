@@ -14,7 +14,7 @@
     <description>AdharKit AI foundation with Spring AI and enterprise best practices</description>
 
     <properties>
-        <!-- Spring AI versions are managed by the spring-ai-bom (2.0.0) imported
+        <!-- Spring AI versions are managed by the spring-ai-bom (2.1.0) imported
              through adhar-kit-bom - do not pin them here. -->
         <!-- TODO: Increase to 0.80 once more tests are added -->
     </properties>
@@ -49,7 +49,7 @@
             <artifactId>spring-boot-starter-aspectj</artifactId>
         </dependency>
 
-        <!-- Spring AI 2.0 (versions managed by spring-ai-bom via adhar-kit-bom) -->
+        <!-- Spring AI 2.1 (versions managed by spring-ai-bom via adhar-kit-bom) -->
         <!-- The model API the kit codes against (ChatModel, EmbeddingModel, tools). -->
         <dependency>
             <groupId>org.springframework.ai</groupId>

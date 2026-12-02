@@ -117,7 +117,7 @@ class TerminationSummaryWriterTest {
         manager.setStatus(BatchStatus.COMPLETED);
         manager.setReadCount(30);
         manager.setWriteCount(30);
-        manager.getExecutionContext().put(org.springframework.batch.core.step.Step.STEP_TYPE_KEY,
+        manager.getExecutionContext().put(org.springframework.batch.core.BatchConstants.BATCH_STEP_TYPE,
                 org.springframework.batch.core.partition.PartitionStep.class.getName());
         execution.addStepExecution(manager);
         for (int i = 0; i < 3; i++) {

@@ -1,8 +1,10 @@
 package com.adhar.kit.starter.helidon;
 
 import com.adhar.kit.starter.AdharFacade;
+import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Reserve;
 import jakarta.inject.Singleton;
 
 /**
@@ -18,12 +20,24 @@ import jakarta.inject.Singleton;
  *     @Inject AdharFacade adhar;
  * }
  * }</pre>
+ *
+ * <p><b>Why {@code @Reserve}:</b> this jar also ships
+ * {@link com.adhar.kit.starter.quarkus.QuarkusAdharFacadeProducer}, an identical
+ * producer, and both sit in the same {@code beans.xml} archive. Quarkus ArC
+ * discovers both, which made every {@code @Inject AdharFacade} fail with
+ * {@code AmbiguousResolutionException}. A CDI 5 reserve ({@code @Priority} selects
+ * it) yields to any non-reserve {@code AdharFacade} bean, so under Quarkus 4 the
+ * Quarkus producer wins. On CDI 4.x containers the {@code Reserve} annotation
+ * type is absent at runtime, the JVM drops it, and this producer behaves exactly
+ * as before.</p>
  */
 @Singleton
 public class HelidonAdharFacadeProducer {
 
     @Produces
     @ApplicationScoped
+    @Reserve
+    @Priority(0)
     public AdharFacade adharFacade() {
         return AdharFacade.getInstance();
     }

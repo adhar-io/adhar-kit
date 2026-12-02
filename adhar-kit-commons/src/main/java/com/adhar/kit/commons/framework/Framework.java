@@ -12,10 +12,10 @@ package com.adhar.kit.commons.framework;
  */
 public enum Framework {
 
-    /** Spring Boot 4.0+ (Spring Framework 7.0+). */
+    /** Spring Boot 4.2+ (Spring Framework 7.1+). */
     SPRING_BOOT,
 
-    /** Quarkus 3.21+ with CDI (ArC) and SmallRye. */
+    /** Quarkus 4.0+ with CDI 5 (ArC) and SmallRye. */
     QUARKUS,
 
     /** Micronaut 4.8+ with compile-time DI. */
