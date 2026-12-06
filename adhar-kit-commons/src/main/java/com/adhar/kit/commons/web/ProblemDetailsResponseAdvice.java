@@ -5,6 +5,7 @@ import com.adhar.kit.commons.model.ErrorResponse;
 import com.adhar.kit.commons.web.versioning.ApiPaths;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
@@ -24,6 +25,15 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
  * {@code ErrorResponse} body. Which responses are converted is
  * {@code adhar.commons.exception-handler.problem-details}: {@code versioned-api}
  * (default, {@code /api/v<major>} only), {@code always} or {@code never}.</p>
+ *
+ * <p>Every problem that leaves through Spring MVC names the request it answers in
+ * {@code instance}, whatever the scope: the ones converted here, and a {@link ProblemDetail}
+ * someone else wrote - a controller, an {@code ErrorResponseException}, or Spring's
+ * own {@code ResponseEntityExceptionHandler} (which Spring Boot registers ahead of the
+ * kit's handler under {@code spring.mvc.problemdetails.enabled=true}). Spring Framework
+ * up to 7.0 filled in a missing {@code instance} with the request path itself; 7.1 no
+ * longer does, so a problem without one is given the request path here. An
+ * {@code instance} already set is kept.</p>
  *
  * @author Adhar Platform Team
  * @since 0.2.0
@@ -51,15 +61,23 @@ public class ProblemDetailsResponseAdvice implements ResponseBodyAdvice<Object> 
 
     @Override
     public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
-        return scope != ProblemDetailsScope.NEVER;
+        // Always: even with the scope `never`, a ProblemDetail written by someone else
+        // still needs its instance (beforeBodyWrite).
+        return true;
     }
 
     @Override
     public Object beforeBodyWrite(Object body, MethodParameter returnType, MediaType selectedContentType,
                                   Class<? extends HttpMessageConverter<?>> selectedConverterType,
                                   ServerHttpRequest request, ServerHttpResponse response) {
-        if (!(body instanceof ErrorResponse error)
-                || !(request instanceof ServletServerHttpRequest servletRequest)
+        if (!(request instanceof ServletServerHttpRequest servletRequest)) {
+            return body;
+        }
+        if (body instanceof ProblemDetail problem) {
+            return withInstance(problem, servletRequest);
+        }
+        if (scope == ProblemDetailsScope.NEVER
+                || !(body instanceof ErrorResponse error)
                 || !(response instanceof ServletServerHttpResponse servletResponse)
                 || !isJson(selectedContentType)) {
             return body;
@@ -74,7 +92,16 @@ public class ProblemDetailsResponseAdvice implements ResponseBodyAdvice<Object> 
         }
         // Set before the converter writes: it only fills in a content type that is missing.
         response.getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
-        return ProblemDetails.toMap(ProblemDetails.of(status, error));
+        // An ErrorResponse a controller built itself carries no path.
+        return ProblemDetails.toMap(withInstance(ProblemDetails.of(status, error), servletRequest));
+    }
+
+    /** The problem, with the request path as its instance unless it names one already. */
+    private static ProblemDetail withInstance(ProblemDetail problem, ServletServerHttpRequest request) {
+        if (problem.getInstance() == null) {
+            ProblemDetails.instance(problem, request.getServletRequest().getRequestURI());
+        }
+        return problem;
     }
 
     private static boolean isJson(MediaType contentType) {

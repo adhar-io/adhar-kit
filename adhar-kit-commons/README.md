@@ -382,8 +382,12 @@ and `GET /api/v1/openapi.yaml` serves the shipped spec with an `ETag`. Errors un
 `/api/v<major>` are RFC 9457 problem details (`title`, `status`, `detail`, `instance`,
 plus `code`, `requestId` and `fieldErrors`); other paths keep the `ErrorResponse` body
 unless `adhar.commons.exception-handler.problem-details` is `always` (or `never` to
-switch problem details off). `ProblemDetails` builds and writes the same body for code
-that runs outside Spring MVC.
+switch problem details off). Whatever the scope, every problem that leaves through
+Spring MVC carries `instance` - the request path - including a `ProblemDetail` a
+controller returns and the ones Spring Boot's own handler writes under
+`spring.mvc.problemdetails.enabled=true` (Spring Framework 7.1 no longer fills it in);
+an `instance` already set is kept. `ProblemDetails` builds and writes the same body for
+code that runs outside Spring MVC.
 
 `@ApiVersion` is **deprecated**: it never routed requests (two handlers on one path fail
 with an ambiguous mapping). It still marks a single endpoint deprecated - on

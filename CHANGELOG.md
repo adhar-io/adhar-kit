@@ -244,6 +244,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **adhar-kit-commons** — on Spring Boot 4.2 (Spring Framework 7.1) a problem detail could leave
+  without `instance`: 7.1 no longer fills in a missing one with the request path, so a service
+  with `spring.mvc.problemdetails.enabled=true` (every scaffolded Spring service) answered an
+  unknown path with `{"detail":…,"status":404,"title":"Not Found"}` and its API test failed.
+  `ProblemDetailsResponseAdvice` now gives every `ProblemDetail` written through Spring MVC —
+  Spring Boot's handler, a controller's, an `ErrorResponseException`'s, and an `ErrorResponse`
+  it converts — the request path as `instance` when it has none, whatever
+  `adhar.commons.exception-handler.problem-details` says; an `instance` already set is kept.
+- **adhar-kit-parent** — JaCoCo no longer tries to instrument JSqlParser (brought in by
+  adhar-kit-tracing's datasource-micrometer-opentelemetry), whose token manager it cannot fit in
+  a method: every test JVM of a service with a DataSource printed a `MethodTooLargeException`.
 - **adhar-kit-batch** — `ControlTotals` failed a correctly recovered restart on Spring Batch 6.1
   with "N item(s) unaccounted for" (non-retryable): after a non-skippable failure in the
   item-by-item write scan, 6.1 resumes right after the committed items and reads the rest of the

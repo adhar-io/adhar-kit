@@ -581,6 +581,12 @@
                             <exclude>**/api/v??/model/**</exclude>
                             <exclude>**/client/v?/model/**</exclude>
                             <exclude>**/client/v??/model/**</exclude>
+                            <!-- Not the service's code, and the agent cannot instrument it:
+                                 JSqlParser (adhar-kit-tracing -> datasource-micrometer-opentelemetry)
+                                 has a token-manager method that instrumentation pushes past the
+                                 JVM's 64 KB limit, so every test JVM of a service with a
+                                 DataSource printed a MethodTooLargeException stack trace. -->
+                            <exclude>net/sf/jsqlparser/**</exclude>
                         </excludes>
                     </configuration>
                     <executions>

@@ -140,7 +140,8 @@ public final class ProblemDetails {
         response.getOutputStream().write(body);
     }
 
-    private static void instance(ProblemDetail problem, String path) {
+    /** Sets the path as the problem's instance; a path {@link URI} cannot hold leaves it unset. */
+    static void instance(ProblemDetail problem, String path) {
         if (path == null || path.isEmpty()) {
             return;
         }
