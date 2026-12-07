@@ -90,7 +90,28 @@ import java.util.HashSet;
  * @since 1.0.0
  */
 @Slf4j
-@AutoConfiguration
+// After Resilience4j's own Spring Boot auto-configurations, by NAME, for both of
+// its Spring Boot modules: resilience4j-spring-boot3 (package springboot3) and
+// resilience4j-spring-boot4 (package springboot), which is what Spring Cloud
+// CircuitBreaker 5.1 (the 2026.0 train) brings. The registries below are
+// @ConditionalOnMissingBean defaults; they must only fill in when Resilience4j's
+// registries are absent. Ordered first, they won instead, and Resilience4j's —
+// the only ones that bind resilience4j.<pattern>.instances.* and .configs.* —
+// backed off: every named instance silently ran on these defaults (a gateway
+// route's breaker tuned to open after four calls needed twenty). The nested
+// @ImportAutoConfiguration below only covers spring-boot3.
+@AutoConfiguration(afterName = {
+        "io.github.resilience4j.springboot.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration",
+        "io.github.resilience4j.springboot.retry.autoconfigure.RetryAutoConfiguration",
+        "io.github.resilience4j.springboot.ratelimiter.autoconfigure.RateLimiterAutoConfiguration",
+        "io.github.resilience4j.springboot.bulkhead.autoconfigure.BulkheadAutoConfiguration",
+        "io.github.resilience4j.springboot.timelimiter.autoconfigure.TimeLimiterAutoConfiguration",
+        "io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration",
+        "io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration",
+        "io.github.resilience4j.springboot3.ratelimiter.autoconfigure.RateLimiterAutoConfiguration",
+        "io.github.resilience4j.springboot3.bulkhead.autoconfigure.BulkheadAutoConfiguration",
+        "io.github.resilience4j.springboot3.timelimiter.autoconfigure.TimeLimiterAutoConfiguration"
+})
 @EnableAspectJAutoProxy
 @EnableConfigurationProperties(ResilienceProperties.class)
 @ConditionalOnProperty(prefix = "adhar.resilience", name = "enabled", havingValue = "true", matchIfMissing = true)
