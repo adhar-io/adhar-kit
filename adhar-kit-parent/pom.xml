@@ -72,6 +72,14 @@
              (which sets this property) is inactive, e.g. plain `mvn test`. -->
         <argLine></argLine>
 
+        <!-- Test JVMs per module (surefire forkCount; reuseForks=true, so each JVM runs many
+             test classes). Test classes run in parallel in separate JVMs, never as threads in
+             one JVM: the kit's facades and registries are process-wide (see surefire's
+             configurationParameters). 1 by default because the reactor already builds up to
+             2 modules per core at once (.mvn/maven.config -T 2C); a module on the critical
+             path sets more (adhar-kit-batch). Override per build: -Dsurefire.forkCount=2. -->
+        <surefire.forkCount>1</surefire.forkCount>
+
         <!-- ===================================================================== -->
         <!-- Adhar Kit Version Management                                          -->
         <!-- ===================================================================== -->
@@ -506,6 +514,8 @@
                     <configuration>
                         <!-- JaCoCo coverage + 1GB heap for tests -->
                         <argLine>@{argLine} -Xmx1024m</argLine>
+                        <forkCount>${surefire.forkCount}</forkCount>
+                        <reuseForks>true</reuseForks>
                         <!-- Include standard test file patterns -->
                         <includes>
                             <include>**/*Test.java</include>
@@ -520,7 +530,8 @@
                                 # Not concurrent: the kit's facades, log capture, Dapr in-memory
                                 # backend and meter registries are process-wide by design, so test
                                 # methods run at once in one JVM read each other's events (2026-11-14).
-                                # Speed comes from building modules in parallel (.mvn/maven.config).
+                                # Speed comes from building modules in parallel (.mvn/maven.config)
+                                # and from test classes in parallel JVMs (surefire.forkCount).
                             </configurationParameters>
                         </properties>
                     </configuration>
@@ -534,6 +545,11 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-failsafe-plugin</artifactId>
                     <version>${maven-failsafe-plugin.version}</version>
+                    <configuration>
+                        <!-- Same rule as surefire: IT classes in parallel JVMs, not threads. -->
+                        <forkCount>${surefire.forkCount}</forkCount>
+                        <reuseForks>true</reuseForks>
+                    </configuration>
                     <executions>
                         <execution>
                             <goals>
@@ -846,5 +862,42 @@
             <url>https://central.sonatype.com/repository/maven-releases/</url>
         </repository>
     </distributionManagement>
+
+    <profiles>
+        <!-- ================================================================= -->
+        <!-- fast: the local inner loop, `mvn install -Pfast`                   -->
+        <!-- ================================================================= -->
+        <!-- Unit tests only: no container tests, no *IT, no coverage gate (the
+             gate counts what the skipped tests cover). The full build stays the
+             bar for a commit and is what CI runs. -->
+        <profile>
+            <id>fast</id>
+            <properties>
+                <skipITs>true</skipITs>
+                <jacoco.skip>true</jacoco.skip>
+            </properties>
+            <build>
+                <pluginManagement>
+                    <plugins>
+                        <plugin>
+                            <groupId>org.apache.maven.plugins</groupId>
+                            <artifactId>maven-surefire-plugin</artifactId>
+                            <configuration>
+                                <excludes>
+                                    <exclude>**/*TestContainerTest.java</exclude>
+                                    <!-- Container tests not named *TestContainerTest. -->
+                                    <exclude>**/HybridCacheTest.java</exclude>
+                                    <exclude>**/KafkaCacheTest.java</exclude>
+                                    <exclude>**/RedisCacheTest.java</exclude>
+                                    <exclude>**/KafkaIntegrationTest.java</exclude>
+                                    <exclude>**/S3ResourceSpikeTest.java</exclude>
+                                </excludes>
+                            </configuration>
+                        </plugin>
+                    </plugins>
+                </pluginManagement>
+            </build>
+        </profile>
+    </profiles>
 
 </project>

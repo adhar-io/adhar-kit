@@ -154,6 +154,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Build time: a full `mvn clean install` takes ~5 min, was ~10 min** (12-core laptop,
+  6874 tests). adhar-kit-batch is on the reactor's critical path, and its tests ran one class
+  at a time for 9 minutes: test classes now run in parallel JVMs (`surefire.forkCount` in the
+  parent, 1 per module by default since `-T 2C` already builds modules in parallel, 4 in batch;
+  failsafe the same), and AQ.1 once-per-slot is one class per engine
+  (`OncePerSlotSimpleTestContainerTest`, `OncePerSlotQuartzTestContainerTest`) so its two
+  two-minute windows overlap. Two unit tests no longer wait out timeouts for things they never
+  start: `DaprAutoConfigurationTest` the 30 s Dapr sidecar wait, `AdharTracingAutoConfigurationTest`
+  the OTLP exporter flush. New `-Pfast` profile for the inner loop: unit tests only, no
+  container tests, `*IT` or coverage gate (~1.5 min).
 - **Spring Boot 4.2.0** (was 4.1.0; Spring Framework 7.1.0, Spring Batch 6.1, Spring Security 7.2,
   Spring Data 2026.1, Micrometer 1.18 / Tracing 1.8, Logback 1.6). Aligned with it: Spring Cloud
   2026.0.0 (config, kubernetes and resilience, which still imported the Boot 3.5 train 2025.0.0),
@@ -244,6 +254,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **adhar-kit-metrics** — `AdharMetrics.setGauge(...)` and `AdharMetrics.gauge(...).value(...)`
+  registered the gauge on a holder only Micrometer referenced, and Micrometer holds a gauge's
+  state weakly: after the next GC the gauge read `NaN` (it failed `AdharMetricsTest` on a loaded
+  build). A second call also never changed the value, since Micrometer returns the gauge
+  registered first. Each gauge now keeps one strongly held value that every call updates, and
+  `value(...)` applies the builder's description and base unit, which it dropped.
 - **adhar-kit-commons** — on Spring Boot 4.2 (Spring Framework 7.1) a problem detail could leave
   without `instance`: 7.1 no longer fills in a missing one with the request path, so a service
   with `spring.mvc.problemdetails.enabled=true` (every scaffolded Spring service) answered an

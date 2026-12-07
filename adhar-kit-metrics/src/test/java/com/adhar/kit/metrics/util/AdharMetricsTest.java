@@ -104,6 +104,22 @@ class AdharMetricsTest {
     }
 
     @Test
+    void gaugesSetByValueSurviveGcAndUpdate() {
+        AdharMetrics.setGauge("g.updated", 1, "k", "v");
+        AdharMetrics.gauge("gb.updated").description("d").baseUnit("u").value(3.0);
+        System.gc();
+        AdharMetrics.setGauge("g.updated", 2, "k", "v");
+        AdharMetrics.gauge("gb.updated").description("d").baseUnit("u").value(4.0);
+        System.gc();
+
+        assertThat(registry.get("g.updated").tags("k", "v").gauge().value()).isEqualTo(2.0);
+        Gauge built = registry.get("gb.updated").gauge();
+        assertThat(built.value()).isEqualTo(4.0);
+        assertThat(built.getId().getDescription()).isEqualTo("d");
+        assertThat(built.getId().getBaseUnit()).isEqualTo("u");
+    }
+
+    @Test
     void setGaugeAndBusinessAndHealth() {
         AdharMetrics.setGauge("g", 99, "k", "v");
         assertThat(registry.get("g").tags("k", "v").gauge().value()).isEqualTo(99.0);

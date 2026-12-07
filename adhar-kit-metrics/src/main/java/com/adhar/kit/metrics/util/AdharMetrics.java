@@ -65,6 +65,18 @@ public class AdharMetrics {
     private static final Map<String, Timer.Sample> activeSamples = new ConcurrentHashMap<>();
 
     /**
+     * The value behind each gauge set by value ({@link #setGauge}, {@link GaugeBuilder#value}),
+     * keyed by name and tags. Held here because Micrometer keeps a gauge's state object only
+     * weakly: a holder nothing else references is collected at the next GC and the gauge then
+     * reads NaN. One holder per gauge also makes a second call update the value; Micrometer
+     * returns the gauge registered first, so a new holder each call was never read.
+     */
+    private static final Map<GaugeKey, AtomicLong> gaugeValues = new ConcurrentHashMap<>();
+
+    private record GaugeKey(String name, Tags tags) {
+    }
+
+    /**
      * Initializes AdharMetrics with the provided registry and properties.
      * This method is called automatically by the auto-configuration.
      */
@@ -74,6 +86,7 @@ public class AdharMetrics {
         AdharMetrics.properties = properties;
         AdharMetrics.metricsUtils = metricsUtils;
         AdharMetrics.kubernetesMetricsUtils = kubernetesMetricsUtils;
+        gaugeValues.clear();
         log.info("AdharMetrics initialized successfully");
     }
 
@@ -304,9 +317,21 @@ public class AdharMetrics {
      * Creates or updates a gauge with a number value.
      */
     public static void setGauge(String name, Number value, String... tags) {
-        Gauge.builder(name, value, Number::doubleValue)
-                .tags(tags)
-                .register(registry);
+        setGaugeValue(name, null, null, Tags.of(tags), value.doubleValue());
+    }
+
+    private static void setGaugeValue(String name, String description, String baseUnit, Tags tags, double value) {
+        AtomicLong holder = gaugeValues.computeIfAbsent(new GaugeKey(name, tags), key -> {
+            AtomicLong created = new AtomicLong();
+            Gauge.Builder<AtomicLong> builder = Gauge.builder(name, created, h -> Double.longBitsToDouble(h.get()))
+                    .tags(tags)
+                    .strongReference(true);
+            if (description != null) builder.description(description);
+            if (baseUnit != null) builder.baseUnit(baseUnit);
+            builder.register(registry);
+            return created;
+        });
+        holder.set(Double.doubleToLongBits(value));
     }
 
     /**
@@ -544,11 +569,7 @@ public class AdharMetrics {
         public void value(double value, String... additionalTags) {
             List<String> allTags = new ArrayList<>(tags);
             Collections.addAll(allTags, additionalTags);
-            AtomicLong gaugeValue = new AtomicLong(Double.doubleToLongBits(value));
-
-            Gauge.builder(name, gaugeValue, obj -> Double.longBitsToDouble(obj.get()))
-                    .tags(allTags.toArray(new String[0]))
-                    .register(registry);
+            setGaugeValue(name, description, baseUnit, Tags.of(allTags.toArray(new String[0])), value);
         }
     }
 

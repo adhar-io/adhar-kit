@@ -17,6 +17,10 @@
 
     <properties>
         <java.version>25</java.version>
+        <!-- On the reactor's critical path (test-commons and starter wait for it), and most of
+             its test time is container tests waiting on schedules: 4 test JVMs, each with its
+             own PostgreSQL, take its tests from ~9 to ~2.5 minutes. -->
+        <surefire.forkCount>4</surefire.forkCount>
     </properties>
 
     <dependencies>

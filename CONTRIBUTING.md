@@ -18,8 +18,11 @@ cd adhar-kit
 # Build (skip tests for speed)
 mvn install -DskipTests -Djacoco.skip=true
 
-# Build with tests
+# Build with tests (what CI runs; ~5 min on a 12-core laptop)
 mvn verify
+
+# Inner loop: unit tests only, no container tests, *IT or coverage gate (~1.5 min)
+mvn install -Pfast
 
 # Build a single module
 mvn compile -pl adhar-kit-persistence -am
@@ -100,8 +103,16 @@ adhar-kit/
 - JUnit 5 + AssertJ + Mockito
 - Target 80% instruction coverage (enforced by JaCoCo)
 - Test file pattern: `*Test.java` or `*Tests.java`
-- Use TestContainers for integration tests
+- Use TestContainers for integration tests; name the class `*TestContainerTest` so `-Pfast`
+  leaves it out
 - Run module tests: `mvn test -pl adhar-kit-<module>`
+- Modules build in parallel (`-T 2C` in `.mvn/maven.config`), and test classes run in parallel
+  JVMs (`surefire.forkCount`: 1 per module by default, 4 in adhar-kit-batch; override with
+  `-Dsurefire.forkCount=N`). Never as threads in one JVM: the kit's facades and registries are
+  process-wide. A test that waits on something it does not start (a Dapr sidecar, an OTLP
+  collector) costs the timeout on every build: turn that wait off in the test.
+- Run one Maven build at a time in a checkout: a second build's `clean` deletes the first's
+  `target/` under it
 
 ### Commit Messages
 

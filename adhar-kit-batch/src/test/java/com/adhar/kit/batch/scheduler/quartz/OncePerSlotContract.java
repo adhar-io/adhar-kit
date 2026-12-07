@@ -8,12 +8,10 @@ import com.adhar.kit.batch.support.QuartzContexts;
 import com.adhar.kit.batch.support.TestJobs;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -31,9 +29,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * three, each with its own JobInstance, and the run names are naming v1. Run against both engines
  * on the same {@code adhar.batch.scheduler.jobs} schedule, as the contract both keep; the slot each
  * run stands for is its {@code adhar.scheduled-time}, which the job records.
+ *
+ * <p>One subclass per engine, not a parameterized test: each case watches the schedule for the
+ * full two minutes, and as separate classes surefire runs them in parallel forks (each with its
+ * own PostgreSQL), which halves the batch module's build time.</p>
  */
-@Testcontainers(disabledWithoutDocker = true)
-class OncePerSlotTestContainerTest {
+abstract class OncePerSlotContract {
 
     private static final int PERIOD_SECONDS = 5;
     private static final Duration WINDOW = Duration.ofMinutes(2);
@@ -44,6 +45,9 @@ class OncePerSlotTestContainerTest {
     void stopReplicas() {
         replicas.forEach(ConfigurableApplicationContext::close);
     }
+
+    /** The engine under test: {@code simple} or {@code quartz}. */
+    abstract String engine();
 
     private ConfigurableApplicationContext replica(String engine, String url, String name) {
         Map<String, Object> properties = "quartz".equals(engine) ? QuartzContexts.properties(url, name)
@@ -63,10 +67,10 @@ class OncePerSlotTestContainerTest {
         return context;
     }
 
-    @ParameterizedTest(name = "engine {0}")
-    @ValueSource(strings = {"simple", "quartz"})
+    @Test
     @DisplayName("AQ.1: three replicas, a 5 s cron for two minutes: every slot exactly once, its own JobInstance, named by naming v1")
-    void everySlotRunsExactlyOnceAcrossThreeReplicas(String engine) throws Exception {
+    void everySlotRunsExactlyOnceAcrossThreeReplicas() throws Exception {
+        String engine = engine();
         String url = PostgresDatabases.createDatabase("aq1_" + engine);
         JdbcTemplate jdbc = new JdbcTemplate(PostgresDatabases.dataSource(url));
         for (String name : List.of("replica-a", "replica-b", "replica-c")) {

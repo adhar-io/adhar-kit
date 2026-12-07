@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * name (naming v1) on either engine, so a service that changes engine keeps every JobInstance. Each
  * case is held to fixed values, not to what one engine says of the other. The engine-switch half is
  * {@link EngineSwitchContractTest}; once per slot across replicas (AQ.1) is
- * {@code OncePerSlotTestContainerTest}.
+ * {@link OncePerSlotContract}.
  */
 abstract class SchedulerEngineContract extends QuartzEngineFixture {
 

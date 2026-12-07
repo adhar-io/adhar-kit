@@ -406,6 +406,9 @@ class AdharTracingAutoConfigurationTest {
         contextRunner
                 .withPropertyValues(
                         "adhar.tracing.enabled=true",
+                        // No collector runs here: an exporter would make closing the
+                        // context wait out its export timeout (~9 s per test).
+                        "adhar.tracing.open-telemetry.enabled=false",
                         "adhar.tracing.baggage.enabled=true"
                 )
                 .run(context -> {
@@ -534,6 +537,9 @@ class AdharTracingAutoConfigurationTest {
         contextRunner
                 .withPropertyValues(
                         "adhar.tracing.enabled=true",
+                        // No collector runs here: an exporter would make closing the
+                        // context wait out its export timeout (~9 s per test).
+                        "adhar.tracing.open-telemetry.enabled=false",
                         "adhar.tracing.baggage.enabled=false"
                 )
                 .run(context -> {

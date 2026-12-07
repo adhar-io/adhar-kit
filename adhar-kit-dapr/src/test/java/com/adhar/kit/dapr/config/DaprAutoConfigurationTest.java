@@ -135,7 +135,10 @@ class DaprAutoConfigurationTest {
 
     @Test
     void userSuppliedFacadeBean_isRespected() {
+        // The user's facade is in sidecar mode and no sidecar runs here: without this the
+        // context waited out the full 30 s sidecar timeout on every build.
         contextRunner.withUserConfiguration(CustomFacadeConfig.class)
+                .withPropertyValues("adhar.dapr.sidecar.wait-on-startup=false")
                 .run(context -> {
                     assertThat(context).hasSingleBean(DaprFacade.class);
                     assertThat(context.getBean(DaprFacade.class)).isSameAs(CustomFacadeConfig.FACADE);
