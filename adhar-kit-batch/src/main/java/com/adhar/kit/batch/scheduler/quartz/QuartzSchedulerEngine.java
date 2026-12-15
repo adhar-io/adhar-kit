@@ -197,6 +197,8 @@ public class QuartzSchedulerEngine implements SchedulerEngine, SmartInitializing
 
     /** Quartz's tolerance before a replica that missed its check-in is called dead. */
     static final Duration CHECKIN_TOLERANCE = Duration.ofMillis(7500);
+    /** How long after a fire records itself its execution is over, and its triggers no longer BLOCKED. */
+    static final Duration FIRE_SETTLE = Duration.ofSeconds(2);
 
     private static final DefaultJobParametersConverter PARAMETER_CONVERTER = new DefaultJobParametersConverter();
 
@@ -994,7 +996,13 @@ public class QuartzSchedulerEngine implements SchedulerEngine, SmartInitializing
     }
 
     /**
-     * Records one fire: its meter, its trigger's next fire, and a report.
+     * Records one fire: its meter, its trigger's next fire, and a report — twice.
+     *
+     * <p>A fire records itself from inside its own execution, while Quartz still holds a
+     * non-concurrent job's triggers {@code BLOCKED}. A report written only then said {@code BLOCKED}
+     * until the next fire, which wrote it again (an {@code inServiceBatch} service, 2026-12-15:
+     * every trigger read {@code BLOCKED} all day). So a fire also asks for a write once it has
+     * finished ({@link #FIRE_SETTLE}, then at most the report's min-interval later).
      *
      * @param bean    the job
      * @param trigger the trigger tag ({@link #triggerTag})
@@ -1007,6 +1015,10 @@ public class QuartzSchedulerEngine implements SchedulerEngine, SmartInitializing
             log.debug("Could not record the fire of {}: {}", trigger, ex.getMessage());
         }
         triggersChanged();
+        ScheduleReportWriter writer = report;
+        if (writer != null && reconciled) {
+            writer.requestAfter(FIRE_SETTLE);
+        }
     }
 
     /**

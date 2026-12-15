@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **adhar-kit-temporal** — a Temporal worker or client on the Adhar platform (design 0029 §10.2,
+  T4-K1 and T5-K1; the version stays 0.1.0). Configures Temporal's own
+  `temporal-spring-boot-starter` (temporal-bom 1.41.1, imported by `adhar-kit-bom`): the
+  `DurableWorker` composition's `ADHAR_TEMPORAL_*` variables mapped onto `spring.temporal.*` at
+  the lowest precedence, HTTPS always explicit (a bearer token alone never turns it on), the
+  platform CA and server name and a Keycloak client-credentials token on every call through a
+  `WorkflowServiceStubsPlugin`, a start refused when the connection would be unsafe (OIDC without
+  TLS, TLS without a CA, a platform namespace), `AdharApplication`/`AdharEnvironment` search
+  attributes on every start, workers that stop polling and drain on SIGTERM, a `temporal`
+  readiness indicator, common tags on the SDK's meters and an opt-in Jackson 3 payload converter.
+  `AdharDurableWorkflows.start` requests a `DurableRun` as the service's own ServiceAccount, with
+  the actor read from a `SelfSubjectReview` and the definition's spec hash computed with the
+  interpreter's canonical JSON. Usage in `adhar-kit-temporal/README.md`.
+- **adhar-kit-test-commons** — Temporal test support (design 0029 T4-K2): `@AdharTemporalTest`
+  (the whole worker on the starter's in-process test server, the platform's TLS and Keycloak
+  settings switched off below the test's own properties) and `HistoryReplayer` (every recorded
+  history in a classpath directory replayed against the current workflow code, every failure
+  named, an empty directory refused; `record` writes one). `temporal-testing` and
+  `adhar-kit-temporal` are `provided` and optional, so nothing Temporal reaches a project that
+  does not use it.
 - **adhar-kit-batch** — Spring Batch 6 as the platform runs it (design 0025, Phases 0 and 1; the
   version stays 0.1.0). A JDBC JobRepository in its own PostgreSQL schema `batch`, migrated by the
   kit's Flyway (`V6_0_0`, `V6_0_1`) and refused in-memory on the platform; `AdharSteps` over

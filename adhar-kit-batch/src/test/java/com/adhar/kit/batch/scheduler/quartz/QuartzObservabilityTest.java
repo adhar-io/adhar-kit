@@ -290,7 +290,12 @@ class QuartzObservabilityTest extends QuartzEngineFixture {
         engine.destroy();
 
         org.mockito.Mockito.verify(writer, org.mockito.Mockito.times(4)).request();
+        // A fire asks again once it has finished: the write it asked for from inside its own
+        // execution sees a non-concurrent job's triggers BLOCKED (2026-12-15).
+        org.mockito.Mockito.verify(writer, org.mockito.Mockito.times(1))
+                .requestAfter(QuartzSchedulerEngine.FIRE_SETTLE);
         org.mockito.Mockito.verify(writer).close();
+        assertThat(QuartzSchedulerEngine.FIRE_SETTLE).isPositive();
     }
 
     private org.quartz.Trigger stored(String bean, String name) throws Exception {

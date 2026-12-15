@@ -1,2 +1,3 @@
 org.springframework.test.context.ContextCustomizerFactory=\
-com.adhar.kit.test.batch.AdharBatchTestContextCustomizerFactory
+com.adhar.kit.test.batch.AdharBatchTestContextCustomizerFactory,\
+com.adhar.kit.test.temporal.AdharTemporalTestContextCustomizerFactory

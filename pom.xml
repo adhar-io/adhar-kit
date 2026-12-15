@@ -69,6 +69,7 @@
         <module>adhar-kit-perf-profiler</module>
         <module>adhar-kit-graphql</module>
         <module>adhar-kit-batch</module>
+        <module>adhar-kit-temporal</module>
         <module>adhar-kit-notification</module>
         <module>adhar-kit-event-sourcing</module>
         <module>adhar-kit-rewrite</module>

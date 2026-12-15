@@ -1,0 +1,4 @@
+# ADHAR_TEMPORAL_* (the DurableWorker's ConfigMap) -> spring.temporal.* / adhar.temporal.*, only for keys
+# the application left unset (design 0029 §10.2).
+org.springframework.boot.EnvironmentPostProcessor=\
+com.adhar.kit.temporal.config.TemporalEnvironmentPostProcessor

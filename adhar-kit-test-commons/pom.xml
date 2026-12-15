@@ -151,6 +151,24 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- Temporal test support (@AdharTemporalTest, HistoryReplayer; design 0029 T4-K2): provided
+             AND optional, so a project that does not use Temporal gets no Temporal test dependency
+             from test-commons (TestCommonsTemporalDependenciesAreNotTransitiveTest). A worker's
+             tests bring temporal-testing themselves. -->
+        <dependency>
+            <groupId>com.adhar.kit</groupId>
+            <artifactId>adhar-kit-temporal</artifactId>
+            <version>0.1.0</version>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>io.temporal</groupId>
+            <artifactId>temporal-testing</artifactId>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+
         <!-- Utilities -->
         <dependency>
             <groupId>org.projectlombok</groupId>

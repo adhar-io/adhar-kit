@@ -203,6 +203,25 @@ public class ScheduleReportWriter implements AutoCloseable {
         }
     }
 
+    /**
+     * Asks for a write once {@code settle} has passed, for a state that changes just after the caller
+     * returns (a fire asks from inside its own execution; its triggers stop being {@code BLOCKED}
+     * only once it has returned). The write itself still keeps to the min-interval. Never blocks,
+     * never throws.
+     *
+     * @param settle how long to wait before asking
+     */
+    public void requestAfter(Duration settle) {
+        if (api == null || closed) {
+            return;
+        }
+        try {
+            executor.schedule(this::request, Math.max(0, settle.toMillis()), TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException ex) {
+            // shut down: nothing is written any more
+        }
+    }
+
     private void writePending() {
         pending.set(false);
         write();

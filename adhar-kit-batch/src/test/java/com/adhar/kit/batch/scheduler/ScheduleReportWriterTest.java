@@ -215,6 +215,45 @@ class ScheduleReportWriterTest {
     }
 
     @Test
+    @DisplayName("a settled request asks once the settle has passed, then keeps to the min-interval; never after close")
+    void settledRequests() {
+        API.stubFor(put(urlEqualTo(ITEM)).willReturn(aResponse().withStatus(200)));
+        ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
+        List<Runnable> tasks = new ArrayList<>();
+        when(executor.schedule(any(Runnable.class), anyLong(), eq(TimeUnit.MILLISECONDS))).thenAnswer(call -> {
+            tasks.add(call.getArgument(0));
+            return null;
+        });
+        ScheduleReportWriter writer = writer(ScheduleReportWriterTest::specExample, executor);
+
+        writer.request();
+        tasks.get(0).run();
+        API.verify(1, putRequestedFor(urlEqualTo(ITEM)));
+
+        writer.requestAfter(Duration.ofSeconds(2));
+        verify(executor).schedule(any(Runnable.class), eq(2_000L), eq(TimeUnit.MILLISECONDS));
+        assertThat(tasks).hasSize(2);
+        tasks.get(1).run();
+        verify(executor).schedule(any(Runnable.class), eq(10_000L), eq(TimeUnit.MILLISECONDS));
+        tasks.get(2).run();
+        API.verify(2, putRequestedFor(urlEqualTo(ITEM)));
+
+        writer.close();
+        writer.requestAfter(Duration.ofSeconds(2));
+        assertThat(tasks).as("a closed writer asks for nothing").hasSize(3);
+
+        ScheduleReportWriter disabled = new ScheduleReportWriter(null, "x", "a", Duration.ZERO,
+                ScheduleReportWriterTest::specExample, metrics, Clock.systemUTC(), executor);
+        disabled.requestAfter(Duration.ofSeconds(2));
+        assertThat(tasks).as("a writer without API access asks for nothing").hasSize(3);
+
+        ScheduledExecutorService rejecting = mock(ScheduledExecutorService.class);
+        when(rejecting.schedule(any(Runnable.class), anyLong(), any()))
+                .thenThrow(new java.util.concurrent.RejectedExecutionException("shut down"));
+        writer(ScheduleReportWriterTest::specExample, rejecting).requestAfter(Duration.ofSeconds(2));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     @DisplayName("an application named as Spring allows still gets a ConfigMap the API server takes: name and label made valid")
     void namesAndLabelsTheApiServerTakes() {

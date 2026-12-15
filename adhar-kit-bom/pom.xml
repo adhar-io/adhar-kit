@@ -76,6 +76,10 @@
 
         <!-- CloudEvents -->
         <cloudevents.version>4.1.1</cloudevents.version>
+
+        <!-- Temporal Java SDK (design 0029 §10.1): temporal-bom 1.41.1, published 2026-11-16.
+             It manages io.temporal artifacts only; gRPC stays on grpc-bom above (V-20). -->
+        <temporal.version>1.41.1</temporal.version>
     </properties>
 
     <dependencyManagement>
@@ -244,6 +248,13 @@
                 <version>${adhar-kit.version}</version>
             </dependency>
 
+            <!-- Durable workflows (Temporal) -->
+            <dependency>
+                <groupId>com.adhar.kit</groupId>
+                <artifactId>adhar-kit-temporal</artifactId>
+                <version>${adhar-kit.version}</version>
+            </dependency>
+
             <!-- Notification -->
             <dependency>
                 <groupId>com.adhar.kit</groupId>
@@ -366,6 +377,16 @@
                 <groupId>io.grpc</groupId>
                 <artifactId>grpc-bom</artifactId>
                 <version>${grpc.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- Temporal Java SDK: temporal-sdk, temporal-spring-boot-starter, temporal-testing,
+                 temporal-opentelemetry, temporal-shaded, ... -->
+            <dependency>
+                <groupId>io.temporal</groupId>
+                <artifactId>temporal-bom</artifactId>
+                <version>${temporal.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

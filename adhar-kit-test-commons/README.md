@@ -428,6 +428,49 @@ Composite annotation that:
 - Marks test as unit test
 - Adds `unit` tag for filtering
 
+## Temporal workers
+
+For a service on `adhar-kit-temporal` (design 0029 T4-K2). Both need
+`io.temporal:temporal-testing` in the service's own test scope: test-commons
+declares it, and `adhar-kit-temporal`, as `provided` and optional, so a service
+that does not use Temporal gets neither.
+
+### @AdharTemporalTest
+
+The whole worker on the Temporal starter's in-process test server. Whatever the
+application's properties or the environment say about the platform's frontend,
+TLS or Keycloak client is switched off (a test host has no CA file or client
+secret, and half an OIDC client makes `adhar-kit-temporal` refuse the start); the
+test's own `properties` still win. The starter's `TestWorkflowEnvironment` is a
+bean, for tests that skip time.
+
+```java
+@AdharTemporalTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "management.server.port=0")
+class WorkerApplicationTest {
+    @Autowired WorkflowClient client;
+    @Value("${adhar.temporal.task-queue}") String queue;
+    ...
+}
+```
+
+### HistoryReplayer
+
+Replays recorded histories against the current workflow code, so a change that
+would break a run in flight fails the build instead of the run:
+
+```java
+@Test
+void everyRecordedRunReplaysOnTheCurrentCode() {
+    HistoryReplayer.forWorkflows(OrderWorkflowImpl.class).replayAll("histories");
+}
+```
+
+Every `*.json` under `src/test/resources/histories` is replayed and every
+failure is reported, each naming its file; a directory with no histories fails.
+`HistoryReplayer.record(client, workflowId, Path.of("src/test/resources/histories"))`
+writes a history in the same format (run it on purpose, never in CI).
+
 ## Test Data Utilities
 
 ```java

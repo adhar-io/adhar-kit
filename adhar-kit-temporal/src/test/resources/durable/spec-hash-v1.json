@@ -1,0 +1,40 @@
+{
+  "comment": "Copied from adhar platform/workflows/durable/testdata/validate-v1.json (specHash only): the interpreter's CanonicalJSON/SpecHash vectors, which the console shares byte for byte. Refresh by copying the specHash array again.",
+  "specHash": [
+    {
+      "spec": {
+        "contract": 1,
+        "entrypoint": "main",
+        "templates": [
+          {
+            "name": "main",
+            "suspend": {
+              "duration": "1s"
+            }
+          }
+        ]
+      },
+      "canonical": "{\"contract\":1,\"entrypoint\":\"main\",\"templates\":[{\"name\":\"main\",\"suspend\":{\"duration\":\"1s\"}}]}",
+      "hash": "sha256:e4088f17462c60257e8648069d907a1f0c7d5ec0da781c438113816fd248139d"
+    },
+    {
+      "spec": {
+        "templates": [
+          {
+            "name": "é<&>",
+            "container": {
+              "args": [
+                "b",
+                "a"
+              ]
+            }
+          }
+        ],
+        "entrypoint": "main",
+        "contract": 1
+      },
+      "canonical": "{\"contract\":1,\"entrypoint\":\"main\",\"templates\":[{\"container\":{\"args\":[\"b\",\"a\"]},\"name\":\"é<&>\"}]}",
+      "hash": "sha256:fdc822c11c42fbe012c6980f35a43e6779d5641cb81f02ba0c434091c853d74d"
+    }
+  ]
+}
