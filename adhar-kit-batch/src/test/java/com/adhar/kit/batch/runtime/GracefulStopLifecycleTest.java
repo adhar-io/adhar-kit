@@ -49,6 +49,11 @@ class GracefulStopLifecycleTest extends RunnerFixture {
         CompletableFuture<Void> run = CompletableFuture.runAsync(() -> runner.run(null), threads);
         await().atMost(Duration.ofSeconds(10)).until(() -> !jdbc.queryForList(
                 "SELECT JOB_EXECUTION_ID FROM ADHAR_BATCH_EXECUTION_LEASE", Long.class).isEmpty());
+        // Mid-run means a chunk has COMMITTED: the lease row appears before the first 200 ms chunk does,
+        // so stopping on the lease alone raced the first commit and, on a loaded CI node, stopped with
+        // nothing written (the kit's release pipeline, 2026-12-16: write count 0, expected 1..49).
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+                "SELECT COALESCE(MAX(WRITE_COUNT), 0) FROM BATCH_STEP_EXECUTION", Long.class) >= 1);
 
         long stopRequested = System.nanoTime();
         stop.stop();

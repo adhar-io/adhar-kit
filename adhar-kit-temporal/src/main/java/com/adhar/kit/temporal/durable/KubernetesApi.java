@@ -18,6 +18,8 @@ import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.time.Duration;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -69,9 +71,23 @@ public class KubernetesApi {
      * @return the API, or null outside a cluster (no service host or no token)
      */
     public static KubernetesApi inCluster(Duration timeout) {
-        String host = System.getenv("KUBERNETES_SERVICE_HOST");
-        String port = System.getenv().getOrDefault("KUBERNETES_SERVICE_PORT", "443");
-        Path tokenFile = SERVICE_ACCOUNT.resolve("token");
+        return inCluster(System::getenv, SERVICE_ACCOUNT, timeout);
+    }
+
+    /**
+     * {@link #inCluster(Duration)} with the environment and the ServiceAccount directory given, so a test
+     * decides whether it is "in a cluster" rather than the machine it runs on: the kit's release pipeline
+     * runs the tests inside a pod, where the real ones are always present.
+     *
+     * @param env            reads an environment variable
+     * @param serviceAccount the directory holding {@code token} and {@code ca.crt}
+     * @param timeout        per request
+     * @return the API, or null outside a cluster (no service host or no token)
+     */
+    static KubernetesApi inCluster(Function<String, String> env, Path serviceAccount, Duration timeout) {
+        String host = env.apply("KUBERNETES_SERVICE_HOST");
+        String port = Optional.ofNullable(env.apply("KUBERNETES_SERVICE_PORT")).filter(p -> !p.isBlank()).orElse("443");
+        Path tokenFile = serviceAccount.resolve("token");
         if (host == null || host.isBlank() || !Files.isReadable(tokenFile)) {
             return null;
         }
@@ -79,11 +95,16 @@ public class KubernetesApi {
         HttpClient client;
         try {
             client = HttpClient.newBuilder().connectTimeout(timeout)
-                    .sslContext(sslContext(SERVICE_ACCOUNT.resolve("ca.crt"))).build();
+                    .sslContext(sslContext(serviceAccount.resolve("ca.crt"))).build();
         } catch (IOException | GeneralSecurityException e) {
             throw new IllegalStateException("cannot trust the cluster CA: " + e.getMessage(), e);
         }
         return new KubernetesApi(URI.create("https://" + authority + ":" + port), () -> read(tokenFile), client, timeout);
+    }
+
+    /** @return the API server's base URI */
+    URI apiServer() {
+        return apiServer;
     }
 
     /**
