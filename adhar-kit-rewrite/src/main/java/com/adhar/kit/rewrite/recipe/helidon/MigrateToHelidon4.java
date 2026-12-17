@@ -43,7 +43,7 @@ public final class MigrateToHelidon4 {
                       newFullyQualifiedTypeName: io.helidon.webserver.http.ServerResponse
                   - org.openrewrite.maven.ChangePropertyValue:
                       key: helidon.version
-                      newValue: 4.2.0
+                      newValue: 4.5.8
                 """;
     }
 }

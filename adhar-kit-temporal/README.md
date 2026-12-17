@@ -12,11 +12,11 @@ one `DurableWorker` per service; this module is the code inside that service's p
 
 | Artifact | Version | Released | Note |
 |---|---|---|---|
-| `io.temporal:temporal-bom` (imported by `adhar-kit-bom`) | 1.41.1 | 2026-11-16 | Manages `io.temporal:*` only. 1.42.0 exists; 1.41.1 is the version the design and the platform's server (1.32.2) were proven with. |
-| gRPC (`io.grpc:*`) | 1.84.1 | managed by Spring Boot 4.2.0 | Boot's BOM is imported before the kit's `grpc-bom` 1.82.0, so Boot's wins. |
+| `io.temporal:temporal-bom` (imported by `adhar-kit-bom`) | 1.42.0 | | Manages `io.temporal:*` only. The design and the platform's server (1.32.2) were proven live with 1.41.1; 1.42.0 is proven by this module's tests on the SDK's in-process test server only. |
+| gRPC (`io.grpc:*`) | 1.84.1 | managed by Spring Boot 4.2.0 | Boot's BOM is imported before the kit's `grpc-bom` 1.86.0, so Boot's wins. |
 | `com.google.protobuf:protobuf-java` | 4.36.2 | managed by Spring Boot 4.2.0 | |
 
-V-19 / V-20 (does the 1.41.1 SDK run on what Boot 4.2 resolves?): yes. `AdharTemporalWorkerContextTest`
+V-19 / V-20 (does the SDK run on what Boot 4.2 resolves?): yes. `AdharTemporalWorkerContextTest`
 starts a full Spring context on gRPC 1.84.1 and protobuf 4.36.2, polls a task queue on the
 SDK's in-process test server and completes a workflow and an activity end to end.
 

@@ -10,13 +10,6 @@
     <name>Adhar Kit BOM</name>
     <description>Bill of Materials for Adhar Kit - Enterprise Microservices Foundation</description>
 
-    <repositories>
-        <!-- Lombok edge build for Java 25 support (still pre-release) -->
-        <repository>
-            <id>projectlombok.org</id>
-            <url>https://projectlombok.org/edge-releases</url>
-        </repository>
-    </repositories>
 
     <properties>
         <java.version>25</java.version>
@@ -37,7 +30,7 @@
         <spring-cloud.version>2026.0.0</spring-cloud.version>
 
         <!-- Code Generation -->
-        <lombok.version>edge-SNAPSHOT</lombok.version>
+        <lombok.version>1.18.48</lombok.version>
         <mapstruct.version>1.6.3</mapstruct.version>
 
         <!-- Resilience & Observability -->
@@ -54,32 +47,32 @@
         <openfeign-querydsl-apt.version>7.8</openfeign-querydsl-apt.version>
 
         <!-- API Documentation -->
-        <springdoc-openapi.version>3.2.1</springdoc-openapi.version>
+        <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
 
         <!-- gRPC -->
-        <grpc.version>1.82.0</grpc.version>
-        <protobuf.version>4.35.1</protobuf.version>
+        <grpc.version>1.86.0</grpc.version>
+        <protobuf.version>4.37.0</protobuf.version>
 
         <!-- Cloud Native -->
-        <dapr-sdk.version>1.18.0</dapr-sdk.version>
-        <kubernetes-client.version>7.7.0</kubernetes-client.version>
+        <dapr-sdk.version>1.19.3</dapr-sdk.version>
+        <kubernetes-client.version>8.0.0</kubernetes-client.version>
 
         <!-- AI Integration -->
         <spring-ai.version>2.1.0</spring-ai.version>
-        <langchain4j.version>1.16.3</langchain4j.version>
+        <langchain4j.version>1.25.0</langchain4j.version>
 
         <!-- Analytics -->
         <posthog.version>1.2.0</posthog.version>
 
         <!-- Testing -->
-        <wiremock.version>3.13.1</wiremock.version>
+        <wiremock.version>3.13.3</wiremock.version>
 
         <!-- CloudEvents -->
-        <cloudevents.version>4.1.1</cloudevents.version>
+        <cloudevents.version>5.1.0</cloudevents.version>
 
-        <!-- Temporal Java SDK (design 0029 §10.1): temporal-bom 1.41.1, published 2026-11-16.
+        <!-- Temporal Java SDK (design 0029 §10.1): temporal-bom 1.42.0.
              It manages io.temporal artifacts only; gRPC stays on grpc-bom above (V-20). -->
-        <temporal.version>1.41.1</temporal.version>
+        <temporal.version>1.42.0</temporal.version>
     </properties>
 
     <dependencyManagement>
@@ -332,10 +325,11 @@
                 <version>${cloudevents.version}</version>
             </dependency>
 
-            <!-- Resilience4j - Spring Boot 4 compatible -->
+            <!-- Resilience4j's Spring Boot 4 module (package io.github.resilience4j.springboot);
+                 the one Spring Cloud CircuitBreaker 5.1 brings. -->
             <dependency>
                 <groupId>io.github.resilience4j</groupId>
-                <artifactId>resilience4j-spring-boot3</artifactId>
+                <artifactId>resilience4j-spring-boot4</artifactId>
                 <version>${resilience4j.version}</version>
             </dependency>
 

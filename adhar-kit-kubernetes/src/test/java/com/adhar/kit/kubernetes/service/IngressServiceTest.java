@@ -174,8 +174,15 @@ class IngressServiceTest {
     }
 
     @Test
-    void constructorFailsGracefullyInTestEnvironment() {
-        org.junit.jupiter.api.Assertions.assertThrows(Throwable.class,
-            () -> new IngressService(mock(KubernetesClient.class)));
+    void constructorBuildsTheFabric8Client() {
+    // The fabric8 client must BUILD in a plain JVM: it creates no connection until a call.
+    // Through fabric8 7.x it never could here - its default HTTP client is the Vert.x 4 one,
+    // and the parent manages Vert.x 5 (NoSuchMethodError WebClientOptions.setMaxPoolSize), so
+    // every kit Kubernetes service failed in its constructor. fabric8 8 defaults to Vert.x 5.
+        var service = new IngressService(mock(KubernetesClient.class));
+        try (var fabric8 = (io.fabric8.kubernetes.client.KubernetesClient)
+                com.adhar.kit.kubernetes.TestReflectionSupport.getField(service, "client")) {
+            org.junit.jupiter.api.Assertions.assertNotNull(fabric8.getConfiguration().getMasterUrl());
+        }
     }
 }

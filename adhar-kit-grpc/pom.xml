@@ -15,8 +15,8 @@
     <description>gRPC services and utilities for the Adhar Microservices Platform</description>
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <grpc.version>1.82.0</grpc.version>
-        <protobuf.version>4.35.1</protobuf.version>
+        <grpc.version>1.86.0</grpc.version>
+        <protobuf.version>4.37.0</protobuf.version>
     </properties>
 
     <dependencyManagement>
@@ -114,12 +114,6 @@
         </dependency>
     </dependencies>
 
-    <repositories>
-        <repository>
-            <id>projectlombok.org</id>
-            <url>https://projectlombok.org/edge-releases</url>
-        </repository>
-    </repositories>
 
     <build>
         <extensions>

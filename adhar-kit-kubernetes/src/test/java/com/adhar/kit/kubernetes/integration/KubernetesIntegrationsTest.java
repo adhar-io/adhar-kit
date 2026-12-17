@@ -1,11 +1,12 @@
 package com.adhar.kit.kubernetes.integration;
 
+import com.adhar.kit.kubernetes.client.KubernetesClient;
 import com.adhar.kit.kubernetes.config.KubernetesProperties;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -35,9 +36,10 @@ class KubernetesIntegrationsTest {
     }
 
     @Test
-    void springBootCreateClientEnabledAttemptsBuild() {
-        assertThrows(Throwable.class,
-            () -> SpringBootKubernetesIntegration.createClient(enabled()));
+    void springBootCreateClientEnabledBuildsAClient() {
+        KubernetesClient client = SpringBootKubernetesIntegration.createClient(enabled());
+        assertNotNull(client);
+        client.close();
     }
 
     @Test
@@ -52,9 +54,10 @@ class KubernetesIntegrationsTest {
     }
 
     @Test
-    void quarkusCreateClientEnabledAttemptsBuild() {
-        assertThrows(Throwable.class,
-            () -> QuarkusKubernetesIntegration.createClient(enabled()));
+    void quarkusCreateClientEnabledBuildsAClient() {
+        KubernetesClient client = QuarkusKubernetesIntegration.createClient(enabled());
+        assertNotNull(client);
+        client.close();
     }
 
     @Test
@@ -68,9 +71,10 @@ class KubernetesIntegrationsTest {
     }
 
     @Test
-    void micronautCreateClientEnabledAttemptsBuild() {
-        assertThrows(Throwable.class,
-            () -> MicronautKubernetesIntegration.createClient(enabled()));
+    void micronautCreateClientEnabledBuildsAClient() {
+        KubernetesClient client = MicronautKubernetesIntegration.createClient(enabled());
+        assertNotNull(client);
+        client.close();
     }
 
     @Test

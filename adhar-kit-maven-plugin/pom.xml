@@ -23,20 +23,20 @@
     <properties>
         <maven.version>3.9.9</maven.version>
         <maven-plugin-api.version>3.9.9</maven-plugin-api.version>
-        <maven-plugin-annotations.version>3.15.1</maven-plugin-annotations.version>
-        <maven-plugin-plugin.version>3.15.1</maven-plugin-plugin.version>
-        <asm.version>9.10.1</asm.version>
-        <plexus-utils.version>4.0.3</plexus-utils.version>
+        <maven-plugin-annotations.version>3.16.0</maven-plugin-annotations.version>
+        <maven-plugin-plugin.version>3.16.0</maven-plugin-plugin.version>
+        <asm.version>9.11.1</asm.version>
+        <plexus-utils.version>4.3.0</plexus-utils.version>
         <javapoet.version>1.13.0</javapoet.version>
-        <jgit.version>7.7.0.202606012155-r</jgit.version>
+        <jgit.version>8.0.0.202612020050-r</jgit.version>
         <semver4j.version>3.1.0</semver4j.version>
-        <openapi-generator.version>7.26.0</openapi-generator.version>
+        <openapi-generator.version>7.28.0</openapi-generator.version>
         <openapi-diff.version>2.1.7</openapi-diff.version>
         <!-- The swagger parser and models openapi-generator ${openapi-generator.version}
              is built on. openapi-diff-core declares an older parser, and Maven's
              nearest-wins would hand that one to the generator too. -->
-        <swagger-parser.version>2.1.47</swagger-parser.version>
-        <swagger-core.version>2.2.52</swagger-core.version>
+        <swagger-parser.version>2.1.49</swagger-parser.version>
+        <swagger-core.version>2.2.56</swagger-core.version>
     </properties>
 
     <dependencyManagement>
@@ -47,7 +47,7 @@
             <dependency>
                 <groupId>com.github.jknack</groupId>
                 <artifactId>handlebars</artifactId>
-                <version>4.5.8</version>
+                <version>4.6.1</version>
             </dependency>
             <dependency>
                 <groupId>io.swagger.parser.v3</groupId>

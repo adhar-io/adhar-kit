@@ -33,11 +33,15 @@
             <optional>true</optional>
         </dependency>
 
-        <!-- PostHog Java SDK - Note: Using HTTP client directly as official SDK has limited availability -->
+        <!-- PostHog Java SDK - Note: Using HTTP client directly as official SDK has limited availability.
+             OkHttp's version (and mockwebserver's below) comes from Spring Cloud Commons, which
+             imports okhttp-bom 4.12.1 for the whole 2026.0 train. Not OkHttp 5: its `okhttp`
+             artifact is an empty Kotlin Multiplatform marker for Maven (classes live in
+             `okhttp-jvm`), so pinning 5 here next to Spring Cloud's 4.12 would put two copies of
+             the okhttp3 classes on an application's classpath. -->
         <dependency>
             <groupId>com.squareup.okhttp3</groupId>
             <artifactId>okhttp</artifactId>
-            <version>4.12.0</version>
             <optional>true</optional>
         </dependency>
         <dependency>
@@ -63,7 +67,7 @@
         <dependency>
             <groupId>org.apache.poi</groupId>
             <artifactId>poi-ooxml</artifactId>
-            <version>5.4.0</version>
+            <version>6.0.1</version>
             <optional>true</optional>
         </dependency>
 
@@ -80,7 +84,7 @@
         <dependency>
             <groupId>com.itextpdf</groupId>
             <artifactId>itextpdf</artifactId>
-            <version>5.5.13.3</version>
+            <version>5.5.13.7</version>
             <optional>true</optional>
         </dependency>
 
@@ -126,7 +130,6 @@
         <dependency>
             <groupId>com.squareup.okhttp3</groupId>
             <artifactId>mockwebserver</artifactId>
-            <version>4.12.0</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

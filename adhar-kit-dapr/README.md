@@ -36,7 +36,7 @@ The **adhar-kit-dapr** module provides easy-to-use wrappers for Dapr building bl
 | Resilient service invocation (retry, timeout, circuit breaker, fallback) | ✅ Implemented (`resilience` package) |
 | `@DaprState`/`@DaprPublish` declarative enforcement | ✅ Implemented (`aspect` package, requires `spring-boot-starter-aspectj`) |
 | Typed, ETag-aware `StateRepository<T>` with optimistic-retry `update()` | ✅ Implemented (`state` package) |
-| Distributed Lock (`@DaprLock`, `tryLock`/`unlock`) | ⛔ **Planned** - throws `UnsupportedOperationException`; the pinned Dapr Java SDK (1.18.0) does not expose a lock API on `DaprClient` |
+| Distributed Lock (`@DaprLock`, `tryLock`/`unlock`) | ⛔ **Planned** - throws `UnsupportedOperationException`; the pinned Dapr Java SDK (1.19.3) does not expose a lock API on `DaprClient` |
 | Actors (`@DaprActor`, actor invocation/state/timers/reminders via the facade) | ⛔ **Planned** - use `dapr-sdk-actors`' `ActorProxyBuilder`/`ActorRuntime` directly; the facade methods are documented placeholders |
 | Cryptography (`encrypt`/`decrypt`) | ⛔ **Planned** - not available on the pinned SDK |
 
@@ -699,7 +699,7 @@ public class NotificationService {
 
 > ⛔ **Planned, not implemented.** `tryLock`/`unlock` (on both `DaprFacade` and
 > `AdharDaprClient`) and `@DaprLock` throw `UnsupportedOperationException`. The pinned Dapr Java
-> SDK (`1.18.0`) does not expose a distributed lock API on `DaprClient`; this needs an SDK
+> SDK (`1.19.3`) does not expose a distributed lock API on `DaprClient`; this needs an SDK
 > upgrade to implement for real. The examples below describe the intended API only.
 
 Synchronize access to shared resources across multiple instances.
@@ -862,7 +862,7 @@ public class ConfigService {
 
 > ⛔ **Planned, not implemented.** `AdharDaprClient#encrypt`/`decrypt` throw
 > `UnsupportedOperationException`; the cryptography API is not available on the pinned Dapr
-> Java SDK (`1.18.0`). The examples below describe the intended API only.
+> Java SDK (`1.19.3`). The examples below describe the intended API only.
 
 Encrypt and decrypt data using Dapr cryptography.
 

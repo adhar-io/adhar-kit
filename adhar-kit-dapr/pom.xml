@@ -14,7 +14,7 @@
     <description>Dapr for Spring services - every building block (state, pub/sub, invocation, bindings, secrets, configuration, lock, jobs, workflows, actors, crypto) through one sidecar client, with an in-memory mode for running without Dapr</description>
 
     <properties>
-        <dapr-sdk.version>1.18.0</dapr-sdk.version>
+        <dapr-sdk.version>1.19.3</dapr-sdk.version>
     </properties>
 
     <dependencies>

@@ -17,7 +17,7 @@
     <properties>
         <java.version>25</java.version>
         <!-- caffeine.version is managed by Spring Boot; not redefined here (it would override Boot). -->
-        <micronaut.version>5.0.2</micronaut.version>
+        <micronaut.version>5.2.10</micronaut.version>
     </properties>
 
     <dependencyManagement>

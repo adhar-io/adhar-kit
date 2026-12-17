@@ -17,7 +17,7 @@
     <properties>
         <!-- opentelemetry.version comes from adhar-kit-parent and micrometer.version from Spring
              Boot; redefining either here overrides Boot and drifts at the next upgrade. -->
-        <micronaut.version>5.0.2</micronaut.version>
+        <micronaut.version>5.2.10</micronaut.version>
     </properties>
 
     <dependencyManagement>
@@ -173,7 +173,6 @@
         <dependency>
             <groupId>io.fabric8</groupId>
             <artifactId>kubernetes-client</artifactId>
-            <version>7.3.1</version>
             <optional>true</optional>
         </dependency>
 

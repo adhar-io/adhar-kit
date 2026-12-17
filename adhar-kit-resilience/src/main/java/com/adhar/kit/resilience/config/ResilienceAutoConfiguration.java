@@ -29,11 +29,11 @@ import io.github.resilience4j.timelimiter.TimeLimiterRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
-import io.github.resilience4j.springboot3.bulkhead.autoconfigure.BulkheadAutoConfiguration;
-import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration;
-import io.github.resilience4j.springboot3.ratelimiter.autoconfigure.RateLimiterAutoConfiguration;
-import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration;
-import io.github.resilience4j.springboot3.timelimiter.autoconfigure.TimeLimiterAutoConfiguration;
+import io.github.resilience4j.springboot.bulkhead.autoconfigure.BulkheadAutoConfiguration;
+import io.github.resilience4j.springboot.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration;
+import io.github.resilience4j.springboot.ratelimiter.autoconfigure.RateLimiterAutoConfiguration;
+import io.github.resilience4j.springboot.retry.autoconfigure.RetryAutoConfiguration;
+import io.github.resilience4j.springboot.timelimiter.autoconfigure.TimeLimiterAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -90,27 +90,20 @@ import java.util.HashSet;
  * @since 1.0.0
  */
 @Slf4j
-// After Resilience4j's own Spring Boot auto-configurations, by NAME, for both of
-// its Spring Boot modules: resilience4j-spring-boot3 (package springboot3) and
-// resilience4j-spring-boot4 (package springboot), which is what Spring Cloud
-// CircuitBreaker 5.1 (the 2026.0 train) brings. The registries below are
-// @ConditionalOnMissingBean defaults; they must only fill in when Resilience4j's
-// registries are absent. Ordered first, they won instead, and Resilience4j's —
-// the only ones that bind resilience4j.<pattern>.instances.* and .configs.* —
-// backed off: every named instance silently ran on these defaults (a gateway
-// route's breaker tuned to open after four calls needed twenty). The nested
-// @ImportAutoConfiguration below only covers spring-boot3.
+// After Resilience4j's own Spring Boot auto-configurations, by NAME: those of
+// resilience4j-spring-boot4 (package springboot), the module this kit depends on and
+// the one Spring Cloud CircuitBreaker 5.1 (the 2026.0 train) brings. The registries
+// below are @ConditionalOnMissingBean defaults; they must only fill in when
+// Resilience4j's registries are absent. Ordered first, they won instead, and
+// Resilience4j's — the only ones that bind resilience4j.<pattern>.instances.* and
+// .configs.* — backed off: every named instance silently ran on these defaults (a
+// gateway route's breaker tuned to open after four calls needed twenty).
 @AutoConfiguration(afterName = {
         "io.github.resilience4j.springboot.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration",
         "io.github.resilience4j.springboot.retry.autoconfigure.RetryAutoConfiguration",
         "io.github.resilience4j.springboot.ratelimiter.autoconfigure.RateLimiterAutoConfiguration",
         "io.github.resilience4j.springboot.bulkhead.autoconfigure.BulkheadAutoConfiguration",
-        "io.github.resilience4j.springboot.timelimiter.autoconfigure.TimeLimiterAutoConfiguration",
-        "io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration",
-        "io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration",
-        "io.github.resilience4j.springboot3.ratelimiter.autoconfigure.RateLimiterAutoConfiguration",
-        "io.github.resilience4j.springboot3.bulkhead.autoconfigure.BulkheadAutoConfiguration",
-        "io.github.resilience4j.springboot3.timelimiter.autoconfigure.TimeLimiterAutoConfiguration"
+        "io.github.resilience4j.springboot.timelimiter.autoconfigure.TimeLimiterAutoConfiguration"
 })
 @EnableAspectJAutoProxy
 @EnableConfigurationProperties(ResilienceProperties.class)
@@ -128,7 +121,7 @@ public class ResilienceAutoConfiguration {
      * {@code io.github.resilience4j.*.annotation.*} annotations (CircuitBreaker, Retry,
      * RateLimiter, Bulkhead, TimeLimiter) are intercepted and applied.
      *
-     * <p>Activated only when {@code resilience4j-spring-boot3} is on the classpath; otherwise
+     * <p>Activated only when {@code resilience4j-spring-boot4} is on the classpath; otherwise
      * this configuration silently backs off so the module remains usable in non-Spring
      * runtimes (Quarkus, Micronaut, Helidon, Vert.x).</p>
      */

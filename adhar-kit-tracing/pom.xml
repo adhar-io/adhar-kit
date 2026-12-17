@@ -15,15 +15,16 @@
     <description>Adhar Platform - Distributed Tracing Starter with OpenTelemetry, Zipkin, and Jaeger support</description>
 
     <properties>
-        <opentelemetry-instrumentation.version>2.29.0</opentelemetry-instrumentation.version>
-        <!-- opentelemetry.version comes from adhar-kit-parent and micrometer-tracing.version
-             from Spring Boot; redefining either here overrides Boot. -->
+        <!-- opentelemetry.version and opentelemetry-instrumentation.version come from
+             adhar-kit-parent and micrometer-tracing.version from Spring Boot; redefining any
+             of them here overrides the parent (a 2.29.0 override here imported an
+             instrumentation BOM four releases behind the parent's). -->
         <zipkin-reporter.version>3.5.3</zipkin-reporter.version>
         <!-- Final release of io.opentelemetry:opentelemetry-exporter-zipkin (EOL after 1.64.0). -->
         <opentelemetry-exporter-zipkin.version>1.64.0</opentelemetry-exporter-zipkin.version>
         <brave.version>6.3.1</brave.version>
-        <micronaut.version>5.0.2</micronaut.version>
-        <datasource-micrometer.version>2.3.0</datasource-micrometer.version>
+        <micronaut.version>5.2.10</micronaut.version>
+        <datasource-micrometer.version>2.3.1</datasource-micrometer.version>
     </properties>
 
     <dependencyManagement>
@@ -287,7 +288,6 @@
         <dependency>
             <groupId>io.fabric8</groupId>
             <artifactId>kubernetes-client</artifactId>
-            <version>7.3.1</version>
             <optional>true</optional>
         </dependency>
 

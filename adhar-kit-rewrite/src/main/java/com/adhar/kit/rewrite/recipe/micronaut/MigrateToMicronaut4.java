@@ -62,7 +62,7 @@ public final class MigrateToMicronaut4 {
                   # BOM version update
                   - org.openrewrite.maven.ChangePropertyValue:
                       key: micronaut.version
-                      newValue: 4.8.0
+                      newValue: 4.10.26
                 """;
     }
 }

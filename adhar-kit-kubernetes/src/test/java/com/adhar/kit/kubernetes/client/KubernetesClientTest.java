@@ -324,14 +324,21 @@ class KubernetesClientTest {
     }
 
     @Test
-    void constructorBuildsClientConfigAndFailsGracefully() {
-        // Exercises createClient(): masterUrl + namespace are applied to the ConfigBuilder
-        // before the (environment-unsupported) HTTP client build fails and is rethrown.
+    void constructorBuildsAClientFromTheConfiguredMasterUrlAndNamespace() {
+    // The fabric8 client must BUILD in a plain JVM: it creates no connection until a call.
+    // Through fabric8 7.x it never could here - its default HTTP client is the Vert.x 4 one,
+    // and the parent manages Vert.x 5 (NoSuchMethodError WebClientOptions.setMaxPoolSize), so
+    // every kit Kubernetes service failed in its constructor. fabric8 8 defaults to Vert.x 5.
         KubernetesProperties props = new KubernetesProperties();
         props.setNamespace("ns");
         props.setMasterUrl("https://api.example.com:6443");
 
-        assertThrows(Throwable.class, () -> new KubernetesClient(props));
+        KubernetesClient built = new KubernetesClient(props);
+        try (var fabric8 = (io.fabric8.kubernetes.client.KubernetesClient)
+                com.adhar.kit.kubernetes.TestReflectionSupport.getField(built, "client")) {
+            assertEquals("https://api.example.com:6443/", fabric8.getConfiguration().getMasterUrl());
+            assertEquals("ns", fabric8.getConfiguration().getNamespace());
+        }
     }
 
     private Pod samplePod(String name) {

@@ -174,6 +174,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Dependencies to their newest stable releases (2026-12-17; the kit stays 0.1.0).** Spring Boot
+  4.2.0, Spring Cloud 2026.0.0, Spring AI 2.1.0 and Spring Cloud AWS 4.2.2 were already the newest.
+  Raised: Quarkus 4.0.2.1, Micronaut platform 5.2.10, Helidon 4.5.8, Vert.x 5.2.4, fabric8
+  kubernetes-client 8.0.0, Dapr SDK 1.19.3, Temporal SDK 1.42.0, gRPC 1.86.0 / protobuf 4.37.0
+  (adhar-kit-grpc; elsewhere Boot's gRPC wins), CloudEvents 5.1.0, LangChain4j 1.25.0, springdoc
+  3.3.0, WireMock 3.13.3, jasypt-spring-boot 6.0.0 (was 3.0.5, a Boot 2 line), Resilience4j 2.4.0,
+  AWS SDK 2.61.1, Google Cloud libraries-bom 26.96.0, REST Assured 7.0.0, Apache POI 6.0.1, iText
+  5.5.13.7, commons-collections4 4.6.0, Nimbus JOSE+JWT 10.11.1, JJWT 0.13.0, datasource-micrometer
+  2.3.1, OpenRewrite 8.90.4 (rewrite-spring 6.37.1, migrate-java 3.42.1, testing-frameworks 3.44.0,
+  rewrite-maven-plugin 6.46.1), openapi-generator 7.28.0 with swagger-parser 2.1.49 / swagger-core
+  2.2.56, handlebars 4.6.1, JGit 8.0.0, maven-plugin-tools 3.16.0, ASM 9.11.1, plexus-utils 4.3.0,
+  the Maven wrapper 3.3.4 running Maven 3.10.3, and the CVE floors BouncyCastle 1.87, lz4-java
+  1.16.0, Guava 33.8.0-jre and snappy-java 1.1.10.12.
+- **Lombok is the stable 1.18.48** that Boot 4.2.0 manages, not `edge-SNAPSHOT`; the
+  projectlombok.org edge repository is gone from every POM, and `adhar-kit-bom` no longer hands
+  downstream services a snapshot.
+- **adhar-kit-kubernetes / metrics / tracing — fabric8 8.0.0, and the Kubernetes client builds
+  again.** Through fabric8 7.x the client could not be constructed at all on this parent: its default
+  HTTP client is the Vert.x 4 one, the parent manages Vert.x 5, and `KubernetesClientBuilder.build()`
+  failed with `NoSuchMethodError: WebClientOptions.setMaxPoolSize` — the tests asserted that failure
+  as "fails gracefully". fabric8 8 defaults to its Vert.x 5 client (and Jackson 3); the modules take
+  the version from `adhar-kit-bom` instead of a hard-coded 7.3.1, and the tests now assert the client
+  builds with the configured master URL and namespace.
+- **adhar-kit-resilience** depends on `resilience4j-spring-boot4` (package
+  `io.github.resilience4j.springboot`) instead of `resilience4j-spring-boot3`: Spring Cloud
+  CircuitBreaker 5.1 already brought the Boot 4 module, so applications carried both. The nested
+  `@ImportAutoConfiguration` and the `afterName` ordering name only the Boot 4 classes.
+- **adhar-kit-tracing** no longer overrides `opentelemetry-instrumentation.version` with 2.29.0, which
+  made the module import an instrumentation BOM four releases behind the parent's 2.34.0.
+- **adhar-kit-persistence** — the QueryDSL annotation processor gets `jakarta.persistence-api` at Boot's
+  `${jakarta-persistence.version}` (3.2.0, JPA of Hibernate 7) instead of 3.1.0.
+- **Held back:** OpenTelemetry stays 1.68.0 (instrumentation 2.34.0, the newest, is built on it; 1.69.0
+  exists); OkHttp stays 4.12.1 from Spring Cloud Commons (OkHttp 5's `okhttp` artifact is an empty
+  Kotlin Multiplatform marker for Maven, and pinning 5 beside Spring Cloud's 4.12 would put two copies
+  of `okhttp3` on the classpath); `io.kubernetes:client-java` follows spring-cloud-kubernetes 5.1.0
+  (27.0.1, so the 27.0.0 pin is retired; 28.0.0 exists); Helidon 27 compiles for Java 27; the plugin's
+  Maven API stays 3.9.9 because it sets the plugin's `requiredMavenVersion`; JUnit, Mockito, AssertJ,
+  Testcontainers, Jackson, Micrometer, Kafka and the Maven plugins Boot manages stay at Boot 4.2.0's
+  versions.
+- **adhar-kit-rewrite** — the "migrate to 4" recipes set the newest release of that line: Helidon
+  4.5.8, Micronaut 4.10.26, Vert.x 4.5.37.
+
 - **Build time: a full `mvn clean install` takes ~5 min, was ~10 min** (12-core laptop,
   6874 tests). adhar-kit-batch is on the reactor's critical path, and its tests ran one class
   at a time for 9 minutes: test classes now run in parallel JVMs (`surefire.forkCount` in the

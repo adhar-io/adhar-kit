@@ -28,7 +28,7 @@ public final class MigrateToVertx4 {
                       newFullyQualifiedTypeName: io.vertx.core.json.Json
                   - org.openrewrite.maven.ChangePropertyValue:
                       key: vertx.version
-                      newValue: 4.5.13
+                      newValue: 4.5.37
                   - org.openrewrite.maven.ChangeDependencyGroupIdAndArtifactId:
                       oldGroupId: io.vertx
                       oldArtifactId: vertx-unit
