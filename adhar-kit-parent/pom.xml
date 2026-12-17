@@ -129,6 +129,8 @@
              auto-configuration, S3Template and s3:// resources against RustFS, with every
              Spring artifact resolving to Boot 4.2.0 / Framework 7.1.0. -->
         <spring-cloud-aws.version>4.2.2</spring-cloud-aws.version>
+        <!-- Kubernetes 1.38 models; see the io.kubernetes pins below. -->
+        <kubernetes-client-java.version>28.0.0</kubernetes-client-java.version>
         <azure-sdk.version>1.3.10</azure-sdk.version>
         <google-cloud.version>26.96.0</google-cloud.version>
 
@@ -195,10 +197,50 @@
                  DOWNGRADE Boot): spring-framework-bom 7.0.9 (Boot: 7.1.0),
                  tomcat-embed-core 11.0.25 (11.0.27), netty-bom 4.2.17 (4.2.20),
                  jackson-bom 2.21.7 / 3.1.7 (2.21.8 / 3.1.8), httpcore5 + httpcore5-h2
-                 5.4.3 (5.4.4) and postgresql 42.7.12 (42.7.14).
-                 Retired with the Spring Cloud 2026.0.0 train: io.kubernetes:client-java
-                 27.0.0 (spring-cloud-kubernetes 5.1.0 manages 27.0.1). client-java 28.x
-                 exists, but spring-cloud-kubernetes 5.1.0 is built on 27.x. -->
+                 5.4.3 (5.4.4) and postgresql 42.7.12 (42.7.14). -->
+
+            <!-- Kubernetes 1.38: io.kubernetes:client-java* 28.0.0, above the 27.0.1
+                 spring-cloud-kubernetes 5.1.0 manages (the newest release, 2026-12-17).
+                 The 1.38 apiserver defaults a new probe field, httpGet.protocol
+                 ("HTTP1"), on every pod, and the 27.x models refuse any field they
+                 were not generated with: spring-cloud-kubernetes reads the service's
+                 OWN pod at startup (KubernetesClientPodUtils, from the discovery
+                 health-indicator initializer), so every kit service crash-looped on a
+                 1.38 cluster with
+                   IllegalArgumentException: The field `protocol` in the JSON string is
+                   not defined in the `V1HTTPGetAction` properties
+                 28.0.0 is generated from the 1.38 API. spring-cloud-kubernetes 5.1.0 is
+                 compiled against 27.x; every client-java class, method and field its
+                 four client-* jars reference exists in 28.0.0 with the same descriptor
+                 (checked member by member with javap on 2026-12-17). All five
+                 artifacts move together: client-java-api carries the models, and a
+                 pin on client-java alone leaves them at 27.0.1. Remove once the Spring
+                 Cloud BOM manages >= 28.0.0. KubernetesApiModelVersionTest guards it. -->
+            <dependency>
+                <groupId>io.kubernetes</groupId>
+                <artifactId>client-java</artifactId>
+                <version>${kubernetes-client-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.kubernetes</groupId>
+                <artifactId>client-java-api</artifactId>
+                <version>${kubernetes-client-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.kubernetes</groupId>
+                <artifactId>client-java-api-fluent</artifactId>
+                <version>${kubernetes-client-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.kubernetes</groupId>
+                <artifactId>client-java-extended</artifactId>
+                <version>${kubernetes-client-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.kubernetes</groupId>
+                <artifactId>client-java-proto</artifactId>
+                <version>${kubernetes-client-java.version}</version>
+            </dependency>
 
             <!-- HIGH CVE-2026-8763 / CVE-2026-13506: BouncyCastle DoS. -->
             <dependency>

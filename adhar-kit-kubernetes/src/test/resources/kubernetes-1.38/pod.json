@@ -1,0 +1,469 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "annotations": {
+      "kubernetes.io/limit-ranger": "LimitRanger plugin set: cpu limit for container app"
+    },
+    "creationTimestamp": "2026-12-17T12:32:59Z",
+    "generateName": "sample-service-76949fff94-",
+    "generation": 1,
+    "labels": {
+      "app": "sample-service",
+      "rollouts-pod-template-hash": "76949fff94",
+      "topology.kubernetes.io/region": "sgp1"
+    },
+    "name": "sample-service-76949fff94-c9bbc",
+    "namespace": "dev",
+    "ownerReferences": [
+      {
+        "apiVersion": "apps/v1",
+        "blockOwnerDeletion": true,
+        "controller": true,
+        "kind": "ReplicaSet",
+        "name": "sample-service-76949fff94",
+        "uid": "039ef8de-f847-418e-8327-7a57ba8a4d63"
+      }
+    ],
+    "resourceVersion": "906564",
+    "uid": "612eef09-4a1c-4c45-a907-37363bc1ccf8"
+  },
+  "spec": {
+    "containers": [
+      {
+        "env": [
+          {
+            "name": "PORT",
+            "value": "8080"
+          },
+          {
+            "name": "POD_NAME",
+            "valueFrom": {
+              "fieldRef": {
+                "apiVersion": "v1",
+                "fieldPath": "metadata.name"
+              }
+            }
+          },
+          {
+            "name": "POD_NAMESPACE",
+            "valueFrom": {
+              "fieldRef": {
+                "apiVersion": "v1",
+                "fieldPath": "metadata.namespace"
+              }
+            }
+          },
+          {
+            "name": "OTEL_SERVICE_NAME",
+            "value": "sample-service"
+          },
+          {
+            "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+            "value": "http://alloy.adhar-system.svc.cluster.local:4318"
+          },
+          {
+            "name": "OTEL_EXPORTER_OTLP_PROTOCOL",
+            "value": "http/protobuf"
+          },
+          {
+            "name": "OTEL_RESOURCE_ATTRIBUTES",
+            "value": "service.namespace=adhar"
+          },
+          {
+            "name": "OTEL_TRACES_EXPORTER",
+            "value": "otlp"
+          },
+          {
+            "name": "OTEL_METRICS_EXPORTER",
+            "value": "otlp"
+          },
+          {
+            "name": "OTEL_LOGS_EXPORTER",
+            "value": "otlp"
+          },
+          {
+            "name": "TZ",
+            "value": "UTC"
+          },
+          {
+            "name": "SPRING_DATASOURCE_URL",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "jdbc-uri",
+                "name": "sample-service-db-app"
+              }
+            }
+          },
+          {
+            "name": "SPRING_DATASOURCE_USERNAME",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "username",
+                "name": "sample-service-db-app"
+              }
+            }
+          },
+          {
+            "name": "SPRING_DATASOURCE_PASSWORD",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "password",
+                "name": "sample-service-db-app"
+              }
+            }
+          },
+          {
+            "name": "SPRING_DATA_REDIS_URL",
+            "valueFrom": {
+              "secretKeyRef": {
+                "key": "uri",
+                "name": "sample-service-cache-app"
+              }
+            }
+          },
+          {
+            "name": "SPRING_KAFKA_BOOTSTRAP_SERVERS",
+            "value": "sample-service-events-kafka-bootstrap:9092"
+          },
+          {
+            "name": "ADHAR_ENVIRONMENT",
+            "value": "dev"
+          }
+        ],
+        "envFrom": [
+          {
+            "configMapRef": {
+              "name": "sample-service-temporal"
+            }
+          }
+        ],
+        "image": "harbor-core.adhar-system.svc.cluster.local/library/sample-service@sha256:8327e78e5579947c600272cd3d9d0a71927a5cf0ec6dc68865c748dae6927323",
+        "imagePullPolicy": "IfNotPresent",
+        "lifecycle": {
+          "preStop": {
+            "sleep": {
+              "seconds": 5
+            }
+          }
+        },
+        "livenessProbe": {
+          "failureThreshold": 3,
+          "httpGet": {
+            "path": "/actuator/health/liveness",
+            "port": 8080,
+            "protocol": "HTTP1",
+            "scheme": "HTTP"
+          },
+          "periodSeconds": 10,
+          "successThreshold": 1,
+          "timeoutSeconds": 3
+        },
+        "name": "app",
+        "ports": [
+          {
+            "containerPort": 8080,
+            "name": "http",
+            "protocol": "TCP"
+          }
+        ],
+        "readinessProbe": {
+          "failureThreshold": 3,
+          "httpGet": {
+            "path": "/actuator/health/readiness",
+            "port": 8080,
+            "protocol": "HTTP1",
+            "scheme": "HTTP"
+          },
+          "periodSeconds": 10,
+          "successThreshold": 1,
+          "timeoutSeconds": 3
+        },
+        "resources": {
+          "limits": {
+            "cpu": "500m",
+            "memory": "2Gi"
+          },
+          "requests": {
+            "cpu": "250m",
+            "memory": "512Mi"
+          }
+        },
+        "startupProbe": {
+          "failureThreshold": 100,
+          "httpGet": {
+            "path": "/actuator/health/liveness",
+            "port": 8080,
+            "protocol": "HTTP1",
+            "scheme": "HTTP"
+          },
+          "periodSeconds": 3,
+          "successThreshold": 1,
+          "timeoutSeconds": 3
+        },
+        "terminationMessagePath": "/dev/termination-log",
+        "terminationMessagePolicy": "File",
+        "volumeMounts": [
+          {
+            "mountPath": "/etc/adhar/temporal-ca",
+            "name": "temporal-ca",
+            "readOnly": true
+          },
+          {
+            "mountPath": "/etc/adhar/temporal-client",
+            "name": "temporal-client",
+            "readOnly": true
+          },
+          {
+            "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+            "name": "kube-api-access-c96dx",
+            "readOnly": true
+          }
+        ]
+      }
+    ],
+    "dnsPolicy": "ClusterFirst",
+    "enableServiceLinks": true,
+    "imagePullSecrets": [
+      {
+        "name": "harbor-dockercfg"
+      }
+    ],
+    "nodeName": "adhar-workers-0",
+    "preemptionPolicy": "PreemptLowerPriority",
+    "priority": 0,
+    "restartPolicy": "Always",
+    "schedulerName": "default-scheduler",
+    "securityContext": {},
+    "serviceAccount": "sample-service",
+    "serviceAccountName": "sample-service",
+    "terminationGracePeriodSeconds": 45,
+    "tolerations": [
+      {
+        "effect": "NoExecute",
+        "key": "node.kubernetes.io/not-ready",
+        "operator": "Exists",
+        "tolerationSeconds": 300
+      },
+      {
+        "effect": "NoExecute",
+        "key": "node.kubernetes.io/unreachable",
+        "operator": "Exists",
+        "tolerationSeconds": 300
+      }
+    ],
+    "topologySpreadConstraints": [
+      {
+        "labelSelector": {
+          "matchLabels": {
+            "app": "sample-service"
+          }
+        },
+        "maxSkew": 1,
+        "topologyKey": "kubernetes.io/hostname",
+        "whenUnsatisfiable": "ScheduleAnyway"
+      }
+    ],
+    "volumes": [
+      {
+        "configMap": {
+          "defaultMode": 420,
+          "name": "adhar-temporal-ca"
+        },
+        "name": "temporal-ca"
+      },
+      {
+        "name": "temporal-client",
+        "secret": {
+          "defaultMode": 420,
+          "items": [
+            {
+              "key": "clientSecret",
+              "path": "clientSecret"
+            }
+          ],
+          "secretName": "temporal-w-sample-service"
+        }
+      },
+      {
+        "name": "kube-api-access-c96dx",
+        "projected": {
+          "defaultMode": 420,
+          "sources": [
+            {
+              "serviceAccountToken": {
+                "expirationSeconds": 3607,
+                "path": "token"
+              }
+            },
+            {
+              "configMap": {
+                "items": [
+                  {
+                    "key": "ca.crt",
+                    "path": "ca.crt"
+                  }
+                ],
+                "name": "kube-root-ca.crt"
+              }
+            },
+            {
+              "downwardAPI": {
+                "items": [
+                  {
+                    "fieldRef": {
+                      "apiVersion": "v1",
+                      "fieldPath": "metadata.namespace"
+                    },
+                    "path": "namespace"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "status": {
+    "allocatedResources": {
+      "cpu": "250m",
+      "memory": "512Mi"
+    },
+    "conditions": [
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-17T12:33:02Z",
+        "observedGeneration": 1,
+        "status": "True",
+        "type": "PodReadyToStartContainers"
+      },
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-17T12:33:01Z",
+        "observedGeneration": 1,
+        "status": "True",
+        "type": "Initialized"
+      },
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-17T12:33:01Z",
+        "message": "containers with unready status: [app]",
+        "observedGeneration": 1,
+        "reason": "ContainersNotReady",
+        "status": "False",
+        "type": "Ready"
+      },
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-17T12:33:01Z",
+        "message": "containers with unready status: [app]",
+        "observedGeneration": 1,
+        "reason": "ContainersNotReady",
+        "status": "False",
+        "type": "ContainersReady"
+      },
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-17T12:33:01Z",
+        "observedGeneration": 1,
+        "status": "True",
+        "type": "PodScheduled"
+      }
+    ],
+    "containerStatuses": [
+      {
+        "allocatedResources": {
+          "cpu": "250m",
+          "memory": "512Mi"
+        },
+        "containerID": "containerd://2cc6664cbd8f2e7f9688a5200b5fbfcad3af03ad00f4753898ebe376e0832f87",
+        "image": "sha256:da36af724916072a65625276f449acb7ac0e65c54965163133195d9744016479",
+        "imageID": "harbor-core.adhar-system.svc.cluster.local/library/sample-service@sha256:8327e78e5579947c600272cd3d9d0a71927a5cf0ec6dc68865c748dae6927323",
+        "lastState": {
+          "terminated": {
+            "containerID": "containerd://5e0b77d90df8ec3ec8f6864ee13f63cb8080b959e9214414615f41e226fbd404",
+            "exitCode": 143,
+            "finishedAt": "2026-12-17T13:18:46Z",
+            "reason": "Error",
+            "startedAt": "2026-12-17T13:13:41Z"
+          }
+        },
+        "name": "app",
+        "ready": false,
+        "resources": {
+          "limits": {
+            "cpu": "500m",
+            "memory": "2Gi"
+          },
+          "requests": {
+            "cpu": "250m",
+            "memory": "512Mi"
+          }
+        },
+        "restartCount": 9,
+        "started": false,
+        "state": {
+          "running": {
+            "startedAt": "2026-12-17T13:18:46Z"
+          }
+        },
+        "user": {
+          "linux": {
+            "gid": 1000,
+            "supplementalGroups": [
+              1000
+            ],
+            "uid": 1002
+          }
+        },
+        "volumeMounts": [
+          {
+            "mountPath": "/etc/adhar/temporal-ca",
+            "name": "temporal-ca",
+            "readOnly": true,
+            "recursiveReadOnly": "Disabled"
+          },
+          {
+            "mountPath": "/etc/adhar/temporal-client",
+            "name": "temporal-client",
+            "readOnly": true,
+            "recursiveReadOnly": "Disabled"
+          },
+          {
+            "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+            "name": "kube-api-access-c96dx",
+            "readOnly": true,
+            "recursiveReadOnly": "Disabled"
+          }
+        ]
+      }
+    ],
+    "hostIP": "10.3.0.3",
+    "hostIPs": [
+      {
+        "ip": "10.3.0.3"
+      }
+    ],
+    "observedGeneration": 1,
+    "phase": "Running",
+    "podIP": "10.244.1.174",
+    "podIPs": [
+      {
+        "ip": "10.244.1.174"
+      }
+    ],
+    "qosClass": "Burstable",
+    "resources": {
+      "limits": {
+        "cpu": "500m",
+        "memory": "2Gi"
+      },
+      "requests": {
+        "cpu": "250m",
+        "memory": "512Mi"
+      }
+    },
+    "startTime": "2026-12-17T12:33:01Z"
+  }
+}
