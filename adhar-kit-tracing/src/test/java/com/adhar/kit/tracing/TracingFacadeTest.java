@@ -8,9 +8,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.objenesis.ObjenesisStd;
 
+import com.adhar.kit.tracing.otel.OpenTelemetryTracingService;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
+
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,11 +27,8 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for {@link TracingFacade}.
  *
- * <p>Because the package-private/private constructor selects a delegate based on the
- * detected framework (Spring Boot on the test classpath, whose adapter is meant to be
- * injected rather than built here), the facade is instantiated via Objenesis with a
- * mocked delegate so the pass-through methods can be verified in isolation. The
- * framework-specific factory methods are exercised directly via reflection.</p>
+ * <p>The pass-through methods are verified against a mocked delegate; the default
+ * OpenTelemetry-backed service is exercised with the SDK's in-memory exporter.</p>
  */
 @ExtendWith(MockitoExtension.class)
 class TracingFacadeTest {
@@ -95,57 +98,52 @@ class TracingFacadeTest {
     }
 
     @Test
-    void getInstanceOnSpringClasspathFallsBackToNoOpTracing() {
-        // On the Spring Boot test classpath the static facade cannot build the real
-        // SpringTracingAdapter (it needs an injected Tracer). Rather than throw — which broke
-        // every static adhar.traced(...) call — it now falls back to no-op tracing that still
-        // runs the wrapped operation. A Spring app wanting real spans injects the adapter.
-        assertThat(TracingFacade.getInstance()).isNotNull();
+    void getInstanceIsASingletonBackedByOpenTelemetry() throws Exception {
+        TracingFacade first = TracingFacade.getInstance();
+        assertThat(first).isSameAs(TracingFacade.getInstance());
+        Field delegateField = TracingFacade.class.getDeclaredField("delegate");
+        delegateField.setAccessible(true);
+        assertThat(delegateField.get(first)).isInstanceOf(OpenTelemetryTracingService.class);
     }
 
     @Test
-    void createSpringAdapterReturnsNoOpService() throws Exception {
-        Method m = TracingFacade.class.getDeclaredMethod("createSpringAdapter");
-        m.setAccessible(true);
-        assertThat(m.invoke(facade)).isInstanceOf(NoOpTracingService.class);
-    }
+    void anInjectedOpenTelemetryRecordsSpans() {
+        InMemorySpanExporter exporter = InMemorySpanExporter.create();
+        try (SdkTracerProvider provider = SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()) {
+            OpenTelemetry otel = OpenTelemetrySdk.builder().setTracerProvider(provider).build();
+            TracingFacade tracing = new TracingFacade(otel);
 
-    @Test
-    void createQuarkusAdapterThrowsUnsupported() {
-        assertThatThrownBy(() -> invoke("createQuarkusAdapter"))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("Quarkus");
-    }
+            String traceId = tracing.executeInSpan("checkout", tracing::getCurrentTraceId);
 
-    @Test
-    void createMicronautAdapterThrowsUnsupported() {
-        assertThatThrownBy(() -> invoke("createMicronautAdapter"))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("Micronaut");
-    }
-
-    @Test
-    void createHelidonAdapterThrowsWhenNotOnClasspath() {
-        assertThatThrownBy(() -> invoke("createHelidonAdapter"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Helidon");
-    }
-
-    @Test
-    void createVertxAdapterThrowsWhenNotOnClasspath() {
-        assertThatThrownBy(() -> invoke("createVertxAdapter"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Vert.x");
-    }
-
-    /** Invoke a private no-arg factory method, unwrapping the reflection wrapper. */
-    private void invoke(String methodName) throws Throwable {
-        Method m = TracingFacade.class.getDeclaredMethod(methodName);
-        m.setAccessible(true);
-        try {
-            m.invoke(facade);
-        } catch (InvocationTargetException e) {
-            throw e.getCause();
+            assertThat(exporter.getFinishedSpanItems()).singleElement().satisfies(span -> {
+                assertThat(span.getName()).isEqualTo("checkout");
+                assertThat(span.getTraceId()).isEqualTo(traceId);
+                assertThat(span.getInstrumentationScopeInfo().getName())
+                        .isEqualTo(OpenTelemetryTracingService.INSTRUMENTATION_SCOPE);
+            });
         }
+    }
+
+    @Test
+    void aFailingOperationMarksTheSpanAndRethrowsTheOriginalException() {
+        InMemorySpanExporter exporter = InMemorySpanExporter.create();
+        try (SdkTracerProvider provider = SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()) {
+            TracingFacade tracing = new TracingFacade(OpenTelemetrySdk.builder().setTracerProvider(provider).build());
+            IllegalStateException boom = new IllegalStateException("boom");
+
+            assertThatThrownBy(() -> tracing.executeInSpan("pay", (Supplier<Object>) () -> { throw boom; }))
+                    .isSameAs(boom);
+            assertThat(exporter.getFinishedSpanItems()).singleElement()
+                    .satisfies(span -> assertThat(span.getStatus().getStatusCode()).isEqualTo(StatusCode.ERROR));
+        }
+    }
+
+    @Test
+    void withoutAGlobalOpenTelemetryTheOperationStillRuns() {
+        TracingFacade tracing = new TracingFacade(new OpenTelemetryTracingService());
+        assertThat(tracing.executeInSpan("noop", () -> "ran")).isEqualTo("ran");
+        assertThat(tracing.getCurrentTraceId()).isNull();
     }
 }

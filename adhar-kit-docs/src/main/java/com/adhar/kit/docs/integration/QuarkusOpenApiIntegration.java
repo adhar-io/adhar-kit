@@ -2,108 +2,86 @@ package com.adhar.kit.docs.integration;
 
 import com.adhar.kit.docs.annotation.EnableOpenApiDocs;
 import com.adhar.kit.docs.config.AdharOpenApiConfig;
-import com.adhar.kit.docs.processor.OpenApiAnnotationProcessor;
 import io.swagger.v3.oas.models.OpenAPI;
-import lombok.extern.slf4j.Slf4j;
+
+import java.util.function.Function;
 
 /**
- * Quarkus integration for Adhar OpenAPI documentation.
+ * Quarkus integration for adhar-kit's OpenAPI documentation, through SmallRye OpenAPI
+ * ({@code quarkus-smallrye-openapi}): Quarkus generates the document from the JAX-RS resources and
+ * {@link AdharOasFilter} adds the kit's info, servers and security schemes to it before it is
+ * served at {@code /q/openapi}. The same filter works on Helidon MP.
  *
- * <p>Provides automatic OpenAPI configuration for Quarkus applications.</p>
- *
- * <p><b>Usage:</b></p>
- * <pre>{@code
- * @ApplicationPath("/api")
- * @EnableOpenApiDocs(
- *     title = "Order Service API",
- *     version = "1.0.0",
- *     enableJwtSecurity = true
- * )
- * public class ApiApplication extends Application {
- * }
- * }</pre>
- *
- * <p>Or use application.properties:</p>
+ * <p><b>With configuration</b> ({@code application.properties}):</p>
  * <pre>
- * quarkus.smallrye-openapi.info-title=Order Service API
- * quarkus.smallrye-openapi.info-version=1.0.0
- * adhar.docs.enabled=true
+ * mp.openapi.filter=com.adhar.kit.docs.integration.AdharOasFilter
+ * adhar.docs.title=Order Service API
+ * adhar.docs.version=1.0.0
  * adhar.docs.security.jwt-enabled=true
  * </pre>
  *
- * <p>Or use CDI producer:</p>
+ * <p><b>With {@link EnableOpenApiDocs}</b>: a filter of the application's own, which Quarkus
+ * discovers through its {@code @OpenApiFilter} annotation (configuration still wins over the
+ * annotation):</p>
  * <pre>{@code
- * @ApplicationScoped
- * public class OpenApiConfig {
+ * @EnableOpenApiDocs(title = "Order Service API", version = "1.0.0", enableJwtSecurity = true)
+ * public class ApiApplication extends Application {}
  *
- *     @Produces
- *     public OpenAPI customOpenAPI() {
- *         return QuarkusOpenApiIntegration.createOpenAPI()
- *             .title("Order Service API")
- *             .version("1.0.0")
- *             .withJwtSecurity()
- *             .build();
+ * @OpenApiFilter
+ * public class DocsFilter extends AdharOasFilter {
+ *     public DocsFilter() {
+ *         super(QuarkusOpenApiIntegration.overlayFor(ApiApplication.class));
  *     }
  * }
  * }</pre>
  *
  * @author Adhar Platform Team
- * @since 1.0.0
+ * @since 0.1.0
  */
-@Slf4j
-public class QuarkusOpenApiIntegration {
+public final class QuarkusOpenApiIntegration {
 
-    /**
-     * Creates OpenAPI configuration from @EnableOpenApiDocs annotation.
-     *
-     * @param applicationClass the Quarkus application class
-     * @return configured OpenAPI instance
-     */
-    public static OpenAPI createFromAnnotation(Class<?> applicationClass) {
-        if (!applicationClass.isAnnotationPresent(EnableOpenApiDocs.class)) {
-            log.warn("@EnableOpenApiDocs not found on {}, using defaults",
-                    applicationClass.getName());
-            return createDefault();
-        }
+    /** The MicroProfile OpenAPI property that names a filter class. */
+    public static final String FILTER_PROPERTY = "mp.openapi.filter";
 
-        EnableOpenApiDocs annotation = applicationClass.getAnnotation(EnableOpenApiDocs.class);
-        return OpenApiAnnotationProcessor.processAnnotation(annotation, applicationClass);
+    /** The value to give {@link #FILTER_PROPERTY}. */
+    public static final String FILTER_CLASS = AdharOasFilter.class.getName();
+
+    private QuarkusOpenApiIntegration() {
     }
 
     /**
-     * Creates default OpenAPI configuration for Quarkus.
+     * The overlay for an application class: its {@link EnableOpenApiDocs} (if any), with the
+     * {@code adhar.docs.*} settings from MicroProfile Config applied over it.
      *
-     * @return default OpenAPI instance
+     * @param applicationClass the class carrying {@code @EnableOpenApiDocs}
+     * @return the overlay to give {@link AdharOasFilter#AdharOasFilter(OpenAPI)}
      */
-    public static OpenAPI createDefault() {
-        return AdharOpenApiConfig.builder()
-            .title("Quarkus API Documentation")
-            .version("1.0.0")
-            .description("Auto-generated API documentation for Quarkus")
-            .build();
+    public static OpenAPI overlayFor(Class<?> applicationClass) {
+        return overlayFor(applicationClass, microProfileConfig());
     }
 
     /**
-     * Creates OpenAPI builder for programmatic configuration.
+     * {@link #overlayFor(Class)} with the settings from the given lookup.
      *
-     * @return OpenAPI builder
+     * @param applicationClass the class carrying {@code @EnableOpenApiDocs}
+     * @param settings         returns a configuration value or {@code null}
+     * @return the overlay; {@code null} when {@code adhar.docs.enabled=false}
+     */
+    public static OpenAPI overlayFor(Class<?> applicationClass, Function<String, String> settings) {
+        return OpenApiOverlay.forApplication(applicationClass, settings);
+    }
+
+    private static Function<String, String> microProfileConfig() {
+        org.eclipse.microprofile.config.Config config = org.eclipse.microprofile.config.ConfigProvider.getConfig();
+        return key -> config.getOptionalValue(key, String.class).orElse(null);
+    }
+
+    /**
+     * Builder for a complete swagger-core document, for code that assembles one itself.
+     *
+     * @return a builder
      */
     public static AdharOpenApiConfig.Builder createOpenAPI() {
         return AdharOpenApiConfig.builder();
     }
-
-    /**
-     * Checks if Quarkus is available.
-     *
-     * @return true if Quarkus is on classpath
-     */
-    public static boolean isQuarkusAvailable() {
-        try {
-            Class.forName("io.quarkus.runtime.Quarkus");
-            return true;
-        } catch (ClassNotFoundException e) {
-            return false;
-        }
-    }
 }
-

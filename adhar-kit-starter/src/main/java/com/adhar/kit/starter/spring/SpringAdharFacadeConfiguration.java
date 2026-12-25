@@ -1,5 +1,7 @@
 package com.adhar.kit.starter.spring;
 
+import com.adhar.kit.commons.framework.Framework;
+import com.adhar.kit.commons.framework.FrameworkDetector;
 import com.adhar.kit.starter.AdharFacade;
 import com.adhar.kit.starter.AdharFacadeCustomizer;
 import com.adhar.kit.starter.AdharModuleAccess;
@@ -34,6 +36,9 @@ public class SpringAdharFacadeConfiguration {
                                     ObjectProvider<AdharFacadeCustomizer> customizers,
                                     ObjectProvider<io.micrometer.tracing.Tracer> tracerProvider,
                                     ObjectProvider<io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry> circuitBreakerRegistryProvider) {
+        // A SpringApplication already declared itself (adhar-kit-commons' run listener); this also
+        // covers contexts built without one, such as ApplicationContextRunner in tests.
+        FrameworkDetector.declare(Framework.SPRING_BOOT);
         AdharModuleAccess moduleAccess = moduleAccessProvider.getIfAvailable(() -> AdharModuleAccess.ALL_ENABLED);
         AdharFacade facade = AdharFacade.getInstance(moduleAccess);
 

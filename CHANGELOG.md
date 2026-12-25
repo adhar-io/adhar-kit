@@ -72,7 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the manager fences partitions still running when it stops waiting; `WorkerStopHandler` stops only
   a terminating worker's own partition, which the manager turns into a retryable failure;
   `adhar.batch.partition.{transport,grid-size,poll-interval,timeout}` and
-  `adhar.batch.distribution` (`chunked` reserved, exit 2 `unsupported-distribution`). The runner now recovers
+  `adhar.batch.distribution` (`partitioned` | `chunked`). The runner now recovers
   an execution recorded FAILED or STOPPED whose steps are still running (a pod killed before its
   step stopped) instead of skipping every later run as a duplicate, at once when nobody holds its
   lease. A role, distribution or partition setting that does not bind (`ADHAR_BATCH_ROLE=leader`,
@@ -172,7 +172,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is titled after `spring.application.name`, versioned after the build, and backs off when the
   application defines its own.
 
+- **adhar-kit-batch** — remote chunking (design 0025 §5.11, KIT-4.1; the version stays 0.1.0).
+  `RemoteChunking.step(...)` builds a chunk step whose role follows the pod: with
+  `ADHAR_BATCH_DISTRIBUTION=chunked` the manager (`manager`, or `indexed` at index 0) reads and
+  publishes each chunk to the run's RabbitMQ request queue, and workers (`worker`, or any other
+  index) process and write it and answer on the reply queue. Anywhere else it is Batch 6 local
+  chunking. The connection comes only from `ADHAR_BATCH_CHUNKING_{REQUESTS,REPLIES}_<key>` and
+  `ADHAR_BATCH_CHUNKING_PASSWORD`, and `ADHAR_BATCH_CHUNKING_TIMEOUT` bounds the wait for replies.
+  Chunks are published persistent with publisher confirms, and the kit never declares a queue.
+  Workers acknowledge on a transacted channel, after the chunk's database transaction commits. A
+  failing chunk is retried once, then dead-lettered with its reason, and the step fails. Replies
+  from another execution, duplicates and unreadable replies are discarded. A restart reads on from
+  the committed reader state. A pod that cannot take its part fails closed with exit 2: a missing
+  or contradictory connection variable gives the new reason `chunking-connection`; a `single` role,
+  a job without a `RemoteChunking` step, or missing `spring-batch-integration` /
+  `spring-integration-amqp` gives `unsupported`. This replaces the `unsupported-distribution`
+  refusal. New properties: `adhar.batch.chunking.{timeout,throttle-limit,poll-interval,local-threads,trusted-packages}`.
+  Remote partitioning's worker beans are no longer created in a chunked run's pods.
+- **adhar-kit-batch** — OpenLineage events (design 0025 §5.11, D11, KIT-4.2), with
+  `io.openlineage:openlineage-java` 1.56.0 (optional, managed in `adhar-kit-bom`) and
+  `OPENLINEAGE_URL` set. Each job execution sends START, then COMPLETE, FAIL or ABORT, through the
+  client's HTTP transport to `OPENLINEAGE_URL` + `OPENLINEAGE_ENDPOINT`, with
+  `Authorization: Bearer $OPENLINEAGE_API_KEY`. The job is named `<ADHAR_BATCH_NAME>.<job>` in
+  `OPENLINEAGE_NAMESPACE`. Inputs and outputs come from the kit's own readers and writers:
+  `postgresql://<host>:<port>/<db>.<schema>.<table>` from the keyset reader and the upsert writer,
+  and `s3://<bucket>/<prefix>` from the S3 reader and writer. Emission is asynchronous and bounded,
+  counted in `adhar.batch.lineage.events{result=sent|failed|dropped|unsent}`, and never changes the
+  exit code. Stopping waits at most `adhar.batch.lineage.flush-timeout`. New properties:
+  `adhar.batch.lineage.{flush-timeout,request-timeout,queue-capacity}`.
+
 ### Changed
+
+- **Every non-Spring runtime is real and tested (the kit stays 0.1.0).** The starter's facade now
+  works the same on Quarkus, Micronaut, Helidon SE, Helidon MP, Vert.x and a plain `main`:
+  metrics into Micrometer, spans through OpenTelemetry, circuit breakers from Resilience4j, health,
+  logging, cache, config and utilities. The per-framework adapter packages (`quarkus`, `micronaut`,
+  `helidon`, `vertx` in adhar-kit-metrics, -tracing, -resilience and -health) were excluded from
+  compilation, so outside Spring every facade had fallen back to a no-op; they are gone, replaced
+  by one framework-neutral implementation each: `MicrometerMetricsService` (the container's
+  `MeterRegistry`, else Micrometer's global registry), `OpenTelemetryTracingService` (the
+  container's `OpenTelemetry`, else `GlobalOpenTelemetry`, looked up per span; never installs a
+  global), `Resilience4jCircuitBreakerService` (which `SpringCircuitBreakerAdapter` now extends)
+  and `RegistryHealthService`. `MetricsFacade`, `TracingFacade`, `CircuitBreakerFacade` and
+  `HealthFacade` take that service, the registry or the `OpenTelemetry` in their constructors.
+  `AdharFacadeBindings.bind(facade, meterRegistry, openTelemetry, circuitBreakerRegistry)` hands a
+  container's own instances to the facade; the starter's integrations call it:
+  `cdi.CdiAdharFacadeProducer` (one producer for ArC and Weld; replaces
+  `quarkus.QuarkusAdharFacadeProducer` and `helidon.HelidonAdharFacadeProducer`),
+  `micronaut.MicronautAdharFacadeFactory` (its bean definitions are now generated into the jar by
+  micronaut-inject-java, so Micronaut actually finds it; Micronaut 5 at runtime),
+  `helidon.HelidonSeBootstrap` and `vertx.VertxAdharFacadeBootstrap`. Runtime integration tests in
+  the new, never-published `adhar-kit-it` modules start each runtime and check the same contract.
+- **`FrameworkDetector` detects by declaration, not by classpath.** Spring Boot jars (the
+  starter's own dependencies) and vertx-core (fabric8's HTTP client) are on every starter
+  application's classpath, so the old Spring-first class check reported `SPRING_BOOT` on Quarkus,
+  Micronaut, Helidon and Vert.x. Now each runtime's integration point calls
+  `FrameworkDetector.declare(...)`: a `SpringApplicationRunListener` registered in
+  `META-INF/spring.factories` (any started `SpringApplication`), the CDI producer (Quarkus by ArC's
+  `BeanManager`, Helidon MP), the Micronaut factory, the Helidon SE and Vert.x bootstraps. Until
+  something declares, only runtimes the kit never brings count as classpath evidence (Quarkus,
+  Micronaut, Helidon, in that order), then a Vert.x context thread, then `OTHER`. A container
+  framework replaces a Vert.x declaration; otherwise the first declaration stands.
+  `resetDetection()` became `resetForTesting()`; `declaredFramework()` is new. adhar-kit-docs'
+  `OpenApiAnnotationProcessor.detectFramework()` follows `FrameworkDetector`.
+- **Module switches outside Spring.** `adhar.kit.modules.<id>[.enabled]=false` is read from system
+  properties, environment variables (`ADHAR_KIT_MODULES_<ID>`) and MicroProfile Config (Quarkus
+  `application.properties`, Helidon MP `microprofile-config.properties`); the Micronaut factory
+  reads the `Environment` first. `AdharFacade.getInstance()` applies them
+  (`AdharModuleAccess.fromConfiguration()`), where before every module was on outside Spring.
+- **adhar-kit-docs on Quarkus, Helidon MP and Micronaut.** `AdharOasFilter`, a MicroProfile
+  OpenAPI `OASFilter` named by `mp.openapi.filter`, adds the `adhar.docs.*` info, servers and
+  security schemes to the document SmallRye OpenAPI generates (tested at Quarkus' `/q/openapi` and
+  Helidon MP's `/openapi`). `MicronautOpenApiIntegration.mergedOpenApi(...)` /
+  `mergedOpenApiYaml(...)` read the document micronaut-openapi writes to `META-INF/swagger` and
+  apply the same settings (tested against a document the processor generated). `OpenApiOverlay`
+  holds the shared rules: configured fields replace generated ones, existing servers, schemes and
+  requirements are kept, paths and schemas are never touched. `QuarkusOpenApiIntegration` /
+  `MicronautOpenApiIntegration` lost `createFromAnnotation`, `createDefault` and
+  `isQuarkusAvailable` / `isMicronautAvailable`, which only built a document nothing served;
+  `overlayFor(Class, …)` takes `@EnableOpenApiDocs` instead. New optional dependencies:
+  `microprofile-openapi-api` 4.2 and `microprofile-config-api` 3.1.3.
 
 - **Dependencies to their newest stable releases (2026-12-17; the kit stays 0.1.0).** Spring Boot
   4.2.0, Spring Cloud 2026.0.0, Spring AI 2.1.0 and Spring Cloud AWS 4.2.2 were already the newest.
@@ -279,14 +358,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **adhar-kit-starter** — imports `hibernate-platform` ahead of `quarkus-bom`: Quarkus 4 manages
   `hibernate-models` 1.3 for ORM 8, which would otherwise load against Spring Boot's ORM 7.4.
 
-- **adhar-kit-batch** — remote chunking and OpenLineage emission are not in this kit (design 0025,
-  deferred), and the runner is explicit about both. A run with `ADHAR_BATCH_DISTRIBUTION=chunked`
-  exits 2 on every pod (manager, worker, indexed) before a step runs, now with the reason
-  `unsupported-distribution` (was `unsupported`). A pod that carries `ADHAR_BATCH_DISTRIBUTION` is
-  in Kubernetes mode whatever `ADHAR_BATCH_MODE` / `adhar.batch.mode` says, so a variable injected
-  through the job's `env` or an un-prefixed `envFrom` Secret cannot hand the pod to Spring Boot's
-  job runner. With any `OPENLINEAGE_*` variable set the runner logs one INFO line naming the
-  variables (not their values) and ignores them; the run is unaffected.
+- **adhar-kit-batch** — a pod that carries `ADHAR_BATCH_DISTRIBUTION` is in Kubernetes mode
+  whatever `ADHAR_BATCH_MODE` / `adhar.batch.mode` says, so a variable injected through the job's
+  `env` or an un-prefixed `envFrom` Secret cannot hand the pod to Spring Boot's job runner. The
+  runner no longer logs `OPENLINEAGE_*` variables: lineage is now emitted (KIT-4.2, under Added).
 - **adhar-kit-batch** — `adhar-kit-starter` carries it as optional: a service without jobs gets
   no batch beans and no batch tables. Properties renamed directly, without aliases (the kit
   deprecates nothing): `table-prefix` → `repository.table-prefix`, `default-chunk-size` →
@@ -315,6 +390,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `deprecationDate`.
 
 ### Fixed
+
+- **adhar-kit-starter on Helidon MP** — `adhar-kit-rewrite` brought
+  `rewrite-core`'s gizmo 1.0.11.Final and with it `org.jboss:jandex` 2.4.2, the same
+  `org.jboss.jandex` packages as Jandex 3 under another coordinate: Helidon MP's Weld failed to
+  start (`NoSuchMethodError ClassInfo.annotationsMap()`). adhar-kit-rewrite now declares gizmo
+  1.10.1 (Jandex 3), the version the starter's tests already ran rewrite against.
+- **adhar-kit-starter** — `VertxAdharFacadeBootstrap.installInto(...)` / `from(...)` always threw
+  `IllegalArgumentException: Invalid type for shareddata data structure`: a Vert.x local map holds
+  only immutable values and `Shareable`s, so the facade is now stored in a `Shareable` holder.
+- **adhar-kit-resilience** — `executeWithFallback` ran the fallback inside the circuit breaker, so
+  failures answered by a fallback never counted and the circuit never opened; failures now count
+  and an open circuit goes straight to the fallback.
 
 - **adhar-kit-metrics** — `AdharMetrics.setGauge(...)` and `AdharMetrics.gauge(...).value(...)`
   registered the gauge on a holder only Micrometer referenced, and Micrometer holds a gauge's

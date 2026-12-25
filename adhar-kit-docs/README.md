@@ -4,8 +4,8 @@
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2+-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Quarkus](https://img.shields.io/badge/Quarkus-3.x-blue.svg)](https://quarkus.io/)
-[![Micronaut](https://img.shields.io/badge/Micronaut-4.x-blue.svg)](https://micronaut.io/)
+[![Quarkus](https://img.shields.io/badge/Quarkus-4.0+-blue.svg)](https://quarkus.io/)
+[![Micronaut](https://img.shields.io/badge/Micronaut-5.0+-blue.svg)](https://micronaut.io/)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0-brightgreen.svg)](https://www.openapis.org/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -164,20 +164,10 @@ public class Application {
     }
 }
 
-// Quarkus
-@ApplicationPath("/api")
-@EnableOpenApiDocs(title = "Order Service API", version = "1.0.0")
-public class ApiApplication extends Application {
-}
-
-// Micronaut
-@EnableOpenApiDocs(title = "Order Service API", version = "1.0.0")
-public class Application {
-    public static void main(String[] args) {
-        Micronaut.run(Application.class, args);
-    }
-}
 ```
+
+On Quarkus, Helidon MP and Micronaut the annotation is read through `overlayFor(...)` (see
+[Quarkus and Helidon MP Integration](#quarkus-and-helidon-mp-integration-microprofile-openapi)).
 
 ### @ApiGroup
 
@@ -314,83 +304,77 @@ public class OpenApiConfig {
 }
 ```
 
-### Quarkus Integration
+### Quarkus and Helidon MP Integration (MicroProfile OpenAPI)
+
+Quarkus (`quarkus-smallrye-openapi`) and Helidon MP (`helidon-microprofile-openapi`) generate the
+document from your JAX-RS resources with SmallRye OpenAPI. `AdharOasFilter` is a MicroProfile
+`OASFilter` that adds the kit's info, servers and security schemes to it; name it in
+`application.properties` / `microprofile-config.properties`:
+
+```properties
+mp.openapi.filter=com.adhar.kit.docs.integration.AdharOasFilter
+adhar.docs.title=Order Service API
+adhar.docs.version=1.0.0
+adhar.docs.servers=https://orders.example.com
+adhar.docs.security.jwt-enabled=true
+```
+
+The document served at `/q/openapi` (Quarkus) or `/openapi` (Helidon MP) then carries them.
+Configured fields replace generated ones; servers, security schemes and global requirements the
+document already has are kept; paths and schemas are never touched. To start from
+`@EnableOpenApiDocs`, register a filter of your own (Quarkus finds it through `@OpenApiFilter`;
+configuration still wins over the annotation):
 
 ```java
-// Method 1: Using @EnableOpenApiDocs
-@ApplicationPath("/api")
-@EnableOpenApiDocs(
-    title = "Order Service API",
-    version = "1.0.0",
-    enableJwtSecurity = true
-)
-public class ApiApplication extends Application {
-}
-
-// Method 2: CDI Producer
-@ApplicationScoped
-public class OpenApiConfig {
-    
-    @Produces
-    public OpenAPI customOpenAPI() {
-        return QuarkusOpenApiIntegration.createOpenAPI()
-            .title("Order Service API")
-            .version("1.0.0")
-            .withJwtSecurity()
-            .build();
+@OpenApiFilter
+public class DocsFilter extends AdharOasFilter {
+    public DocsFilter() {
+        super(QuarkusOpenApiIntegration.overlayFor(ApiApplication.class));
     }
 }
-
-// Method 3: application.properties
-quarkus.smallrye-openapi.info-title=Order Service API
-quarkus.smallrye-openapi.info-version=1.0.0
-adhar.docs.enabled=true
-adhar.docs.security.jwt-enabled=true
 ```
 
 ### Micronaut Integration
 
+micronaut-openapi's annotation processor writes the document to `META-INF/swagger/` at compile
+time. `MicronautOpenApiIntegration` reads it back and applies the same `adhar.docs.*` settings from
+the Micronaut `Environment`:
+
 ```java
-// Method 1: Using @EnableOpenApiDocs
-@EnableOpenApiDocs(
-    title = "Order Service API",
-    version = "1.0.0",
-    enableJwtSecurity = true
-)
-public class Application {
-    public static void main(String[] args) {
-        Micronaut.run(Application.class, args);
-    }
-}
+@Controller("/openapi")
+public class OpenApiController {
+    private final String spec;
 
-// Method 2: Factory Bean
-@Factory
-public class OpenApiConfig {
-    
-    @Bean
-    @Singleton
-    public OpenAPI customOpenAPI() {
-        return MicronautOpenApiIntegration.createOpenAPI()
-            .title("Order Service API")
-            .version("1.0.0")
-            .withJwtSecurity()
-            .build();
+    OpenApiController(Environment env) {
+        spec = MicronautOpenApiIntegration.mergedOpenApiYaml(getClass().getClassLoader(),
+                key -> env.getProperty(key, String.class).orElse(null));
     }
-}
 
-// Method 3: application.yml
-micronaut:
-  router:
-    static-resources:
-      swagger:
-        paths: classpath:META-INF/swagger
-adhar:
-  docs:
-    enabled: true
-    info:
-      title: Order Service API
-      version: 1.0.0
+    @Get(produces = "application/yaml")
+    String spec() { return spec; }
+}
 ```
+
+It works with either swagger-core on the classpath: micronaut-platform manages 2.2 (Jackson 2),
+this module is built on 3 (Jackson 3). `mergedOpenApi(...)` returns the swagger-core model;
+`generatedSpec(...)` names the document found, and an application generating several passes the
+one it wants.
+
+### Settings (`adhar.docs.*`)
+
+| Key | Effect |
+|-----|--------|
+| `enabled` | `false` leaves the generated document untouched |
+| `title`, `version`, `description`, `terms-of-service-url` | info |
+| `contact.name`, `contact.email`, `contact.url`, `license.name`, `license.url` | info contact / license |
+| `servers` | comma-separated server URLs, added when missing |
+| `security.jwt-enabled` | `bearerAuth` (HTTP bearer, JWT) + global requirement |
+| `security.api-key-enabled`, `security.api-key-header` | `apiKey` in a header (default `X-API-KEY`) |
+| `security.oauth2-enabled`, `security.basic-auth-enabled` | `oauth2`, `basicAuth` |
+
+Swagger UI, grouped APIs, the shipped-spec viewer and the auto-configured diff and AsyncAPI
+beans come from the Spring Boot auto-configuration (springdoc) and are Spring Boot only; elsewhere
+use the framework's own UI (`quarkus-smallrye-openapi`'s Swagger UI, Micronaut's views).
 
 ---
 

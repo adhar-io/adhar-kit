@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.adhar.kit</groupId>
+        <artifactId>adhar-kit-it</artifactId>
+        <version>0.1.0</version>
+    </parent>
+    <artifactId>adhar-kit-it-helidon-mp</artifactId>
+    <name>adhar-kit-it-helidon-mp</name>
+    <description>adhar-kit-starter in a Helidon MP application.</description>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- What a Helidon MP application resolves against (helidon-mp's parent imports
+                 it): Helidon's third-party versions, Jersey 3.1 among them. Inherited from
+                 adhar-kit-parent instead, Spring Boot's Jersey 4 wins and the MP server cannot
+                 start (NoClassDefFoundError org.glassfish.jersey.internal.inject.InstanceBinding). -->
+            <dependency>
+                <groupId>io.helidon</groupId>
+                <artifactId>helidon-dependencies</artifactId>
+                <version>${helidon.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Helidon's version (helidon-dependencies 4.5.8): this module inherits Spring
+                 Boot's explicit 3.0.0, which beats any import, and Jersey 3.1 still needs
+                 jakarta.annotation.ManagedBean, which 3.0 removed. An application on Helidon's
+                 parent resolves 2.1.1 without this. -->
+            <dependency>
+                <groupId>jakarta.annotation</groupId>
+                <artifactId>jakarta.annotation-api</artifactId>
+                <version>2.1.1</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- Versions from helidon-bom, imported by adhar-kit-parent. Helidon's CDI container
+             (Weld) and MicroProfile Config: what every Helidon MP application has. -->
+        <dependency>
+            <groupId>io.helidon.microprofile.cdi</groupId>
+            <artifactId>helidon-microprofile-cdi</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.helidon.microprofile.config</groupId>
+            <artifactId>helidon-microprofile-config</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The MP server (JAX-RS) and MicroProfile OpenAPI, for adhar-kit-docs' AdharOasFilter. -->
+        <dependency>
+            <groupId>io.helidon.microprofile.server</groupId>
+            <artifactId>helidon-microprofile-server</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.helidon.microprofile.openapi</groupId>
+            <artifactId>helidon-microprofile-openapi</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.adhar.kit</groupId>
+            <artifactId>adhar-kit-it-support</artifactId>
+            <version>0.1.0</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

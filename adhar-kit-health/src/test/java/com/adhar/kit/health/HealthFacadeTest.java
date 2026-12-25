@@ -21,11 +21,9 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for {@link HealthFacade}.
  *
- * <p>The facade now falls back to a registry-backed {@link RegistryHealthService}
- * delegate for every framework where a dedicated adapter is not reachable, so
- * {@code getInstance()} works everywhere. These tests drive the framework dispatch
- * via {@link FrameworkDetector} and verify both delegate selection and the
- * end-to-end check behavior of the fallback.</p>
+ * <p>The facade uses a registry-backed {@link RegistryHealthService} on every framework.
+ * These tests force each framework through {@link FrameworkDetector} and verify the
+ * delegate is the same, and that the checks behave end to end.</p>
  */
 class HealthFacadeTest {
 
@@ -36,8 +34,8 @@ class HealthFacadeTest {
     }
 
     @Test
-    void getInstance_onSpringBootClasspath_usesRegistryBackedDelegate() throws Exception {
-        resetDetection(); // Spring Boot is detected on the test classpath
+    void getInstance_withoutADeclaredFramework_usesRegistryBackedDelegate() throws Exception {
+        resetDetection();
         resetInstance();
 
         HealthFacade facade = HealthFacade.getInstance();
@@ -156,7 +154,7 @@ class HealthFacadeTest {
     }
 
     private static void resetDetection() throws Exception {
-        Method m = FrameworkDetector.class.getDeclaredMethod("resetDetection");
+        Method m = FrameworkDetector.class.getDeclaredMethod("resetForTesting");
         m.setAccessible(true);
         m.invoke(null);
     }

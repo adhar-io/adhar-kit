@@ -17,7 +17,8 @@ import java.util.Map;
  * @param reason    why, for {@link Kind#SKIPPED} ({@value #ALREADY_COMPLETE}, {@value #DUPLICATE},
  *                  {@value #CALENDAR}) and {@link Kind#INVALID} ({@code parameters},
  *                  {@value #UNKNOWN_JOB}, {@value #INCREMENTER}, {@value #RESOURCELESS_REPOSITORY},
- *                  {@value #UNSUPPORTED}, {@code migration}, {@code business-date}, {@value #CALENDAR_FILE},
+ *                  {@value #UNSUPPORTED}, {@value #CHUNKING_CONNECTION}, {@code migration},
+ *                  {@code business-date}, {@value #CALENDAR_FILE},
  *                  {@value #DEFINITION_CHANGED}); for {@link Kind#FAILED}, {@value #CONTROL_TOTALS} when a
  *                  step's control totals did not balance; {@code null} otherwise
  * @param exitCode  the process exit code
@@ -64,17 +65,19 @@ public record RunOutcome(Kind kind, String reason, int exitCode, JobExecution ex
     public static final String RESOURCELESS_REPOSITORY = "resourceless-repository";
 
     /**
-     * Invalid: the run names a reserved partition transport (one other than {@code jdbc}), or a role
-     * this application cannot play.
+     * Invalid: the run names a reserved partition transport (one other than {@code jdbc}), a role
+     * this application cannot play (a worker without remote partitioning or remote chunking on its
+     * classpath), or a chunked run of a job with no remote-chunking step.
      */
     public static final String UNSUPPORTED = "unsupported";
 
     /**
-     * Invalid: the run is distributed in a way this kit does not implement
-     * ({@code adhar.batch.distribution=chunked}, remote chunking). Every pod of the run says so; none
-     * runs the job as a single run instead.
+     * Invalid: a chunked run ({@code adhar.batch.distribution=chunked}) whose broker connection
+     * this pod cannot use: an {@code ADHAR_BATCH_CHUNKING_*} variable it needs is missing, not a
+     * number, or names another broker than the request queue's (design 0025 §5.11). The pod fails
+     * closed: it never runs the job as a single run instead.
      */
-    public static final String UNSUPPORTED_DISTRIBUTION = "unsupported-distribution";
+    public static final String CHUNKING_CONNECTION = "chunking-connection";
 
     /** The process status of a JVM ended by SIGTERM (128 + 15). */
     public static final int SIGTERM_STATUS = 143;

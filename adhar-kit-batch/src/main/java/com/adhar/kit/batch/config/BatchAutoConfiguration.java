@@ -30,6 +30,7 @@ import com.adhar.kit.batch.repository.BatchRepositoryLayout;
 import com.adhar.kit.batch.repository.ResourcelessRepositoryGuard;
 import com.adhar.kit.batch.runtime.AdharBatchRunner;
 import com.adhar.kit.batch.runtime.BatchExitCodeGenerator;
+import com.adhar.kit.batch.runtime.ChunkConsumer;
 import com.adhar.kit.batch.runtime.ExecutionLease;
 import com.adhar.kit.batch.runtime.GracefulStopLifecycle;
 import com.adhar.kit.batch.runtime.JdbcExecutionLease;
@@ -437,6 +438,7 @@ public class BatchAutoConfiguration {
                                           ObjectProvider<BatchExitCodeGenerator> exitCodes,
                                           ObjectProvider<BatchRunEventPublisher> events,
                                           ObjectProvider<PartitionConsumer> partitions,
+                                          ObjectProvider<ChunkConsumer> chunks,
                                           ObjectProvider<RepositoryHousekeeping> housekeeping,
                                           ObjectProvider<DeadLetterReplayer> replayer,
                                           BatchProperties properties, Environment environment) {
@@ -454,8 +456,8 @@ public class BatchAutoConfiguration {
                         jobResolver.getObject(), specs.getObject(), parametersResolver.getObject(),
                         contextResolver.getObject(), recovery, leases, lifecycle,
                         summary.getObject(), exitCodes.getObject(), events.getObject(),
-                        AdharBatchRunner.Collaborators.heartbeatThread(), partitions.getIfAvailable(), commands,
-                        retention);
+                        AdharBatchRunner.Collaborators.heartbeatThread(), partitions.getIfAvailable(),
+                        chunks.getIfAvailable(), commands, retention);
             }, properties, environment::getProperty, Clock.systemUTC(), sleeper);
         }
 

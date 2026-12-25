@@ -1,12 +1,10 @@
 package com.adhar.kit.metrics;
 
 import com.adhar.kit.metrics.api.MetricsService;
-import com.adhar.kit.commons.framework.FrameworkDetector;
-import com.adhar.kit.metrics.micronaut.MicronautMetricsAdapter;
-import com.adhar.kit.metrics.quarkus.QuarkusMetricsAdapter;
-import com.adhar.kit.metrics.spring.SpringMetricsAdapter;
+import com.adhar.kit.metrics.micrometer.MicrometerMetricsService;
 import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,198 +12,64 @@ import org.slf4j.LoggerFactory;
 import java.util.function.Supplier;
 
 /**
- * Universal Metrics facade providing framework-agnostic metrics collection across Spring Boot, Quarkus, and Micronaut.
+ * Metrics facade: counters, timers and gauges on Micrometer, the same on every runtime.
  *
- * <p>This facade implements the Adapter pattern to provide a consistent metrics API regardless of the underlying
- * framework. It automatically detects the runtime framework and delegates to the appropriate adapter implementation,
- * ensuring zero boilerplate code for developers.</p>
+ * <p>The facade records into a Micrometer {@link MeterRegistry}. {@link #getInstance()} uses
+ * {@link Metrics#globalRegistry}, which Spring Boot, Quarkus ({@code quarkus-micrometer}) and
+ * Helidon feed by default; a container that hands over its own registry gets a facade bound to it
+ * through {@link #MetricsFacade(MeterRegistry)} (the starter's CDI producer and Micronaut factory
+ * do this when the container has a {@code MeterRegistry} bean). There is no per-framework adapter
+ * to select, so the facade works the same on Spring Boot, Quarkus, Micronaut, Helidon, Vert.x and
+ * plain Java.</p>
  *
- * <p><b>Key Features:</b></p>
- * <ul>
- *   <li><b>Framework Agnostic:</b> Works seamlessly with Spring Boot, Quarkus, and Micronaut</li>
- *   <li><b>Auto-Detection:</b> Automatically detects framework at runtime</li>
- *   <li><b>Micrometer-Based:</b> Built on industry-standard Micrometer library</li>
- *   <li><b>CloudEvents Integration:</b> Publishes metric events for observability</li>
- *   <li><b>Thread-Safe:</b> Singleton pattern with double-checked locking</li>
- *   <li><b>Zero Configuration:</b> Works out-of-the-box with sensible defaults</li>
- * </ul>
- *
- * <p><b>Supported Metrics Types:</b></p>
- * <ul>
- *   <li><b>Counter:</b> Monotonically increasing values (e.g., requests, orders)</li>
- *   <li><b>Timer:</b> Time duration and rate of events</li>
- *   <li><b>Gauge:</b> Current value that can go up or down (e.g., memory, connections)</li>
- * </ul>
- *
- * <p><b>Basic Usage:</b></p>
  * <pre>{@code
- * // Get singleton instance
  * MetricsFacade metrics = MetricsFacade.getInstance();
- *
- * // Counter - Track events
- * metrics.increment("orders.created");
- * metrics.increment("api.requests", "endpoint", "/orders", "method", "POST");
- *
- * // Timer - Measure duration
- * String result = metrics.recordTime("database.query", () -> {
- *     return database.executeQuery(sql);
- * });
- *
- * // Gauge - Track current value
- * metrics.gauge("active.connections", connectionPool::getActiveCount);
+ * metrics.increment("orders.created", "region", "eu");
+ * Order order = metrics.recordTime("order.creation", () -> process(request));
+ * metrics.gauge("queue.depth", queue::size);
  * }</pre>
  *
- * <p><b>Spring Boot Example:</b></p>
- * <pre>{@code
- * @Service
- * public class OrderService {
- *     private final MetricsFacade metrics = MetricsFacade.getInstance();
- *
- *     public Order createOrder(OrderRequest request) {
- *         return metrics.recordTime("order.creation", () -> {
- *             Order order = processOrder(request);
- *             metrics.increment("orders.created", "region", order.getRegion());
- *             return order;
- *         });
- *     }
- * }
- * }</pre>
- *
- * <p><b>Quarkus Example:</b></p>
- * <pre>{@code
- * @ApplicationScoped
- * public class OrderService {
- *     private final MetricsFacade metrics = MetricsFacade.getInstance();
- *
- *     public Order createOrder(OrderRequest request) {
- *         metrics.increment("orders.created");
- *         return processOrder(request);
- *     }
- * }
- * }</pre>
- *
- * <p><b>Micronaut Example:</b></p>
- * <pre>{@code
- * @Singleton
- * public class OrderService {
- *     private final MetricsFacade metrics = MetricsFacade.getInstance();
- *
- *     public Order createOrder(OrderRequest request) {
- *         Timer.Sample sample = Timer.start();
- *         try {
- *             Order order = processOrder(request);
- *             metrics.increment("orders.created");
- *             return order;
- *         } finally {
- *             sample.stop(metrics.timer("order.creation"));
- *         }
- *     }
- * }
- * }</pre>
- *
- * <p><b>Advanced Features:</b></p>
- * <pre>{@code
- * // Multiple tags for dimensional metrics
- * metrics.increment("http.requests",
- *     "endpoint", "/api/orders",
- *     "method", "POST",
- *     "status", "200",
- *     "region", "us-east-1"
- * );
- *
- * // Complex timing with custom tags
- * metrics.recordTime("payment.processing", () -> {
- *     return paymentGateway.processPayment(payment);
- * });
- *
- * // Dynamic gauge with supplier
- * metrics.gauge("jvm.memory.used",
- *     () -> Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()
- * );
- * }</pre>
- *
- * <p><b>CloudEvents Integration:</b></p>
- * <p>The facade can optionally publish CloudEvents for significant metric events:</p>
- * <pre>{@code
- * // Enable CloudEvents publishing
- * adhar:
- *   metrics:
- *     cloudevents:
- *       enabled: true
- *       publish-threshold: true  # Publish when thresholds exceeded
- * }</pre>
- *
- * <p><b>Framework Detection:</b></p>
- * <p>The facade automatically detects the runtime framework using {@link FrameworkDetector}:</p>
- * <ol>
- *   <li>Checks for Spring Boot application context</li>
- *   <li>Checks for Quarkus Arc container</li>
- *   <li>Checks for Micronaut application context</li>
- *   <li>Falls back to UNKNOWN if no framework detected</li>
- * </ol>
- *
- * <p><b>Thread Safety:</b></p>
- * <p>This class is thread-safe. The singleton instance is created using double-checked locking
- * pattern with volatile field to ensure safe publication across threads.</p>
- *
- * <p><b>Performance:</b></p>
- * <p>The facade adds minimal overhead (< 1μs) as it simply delegates to the framework-specific
- * adapter. Metrics collection itself is highly optimized by Micrometer.</p>
+ * <p>The global registry is a composite: it records nothing until a concrete registry (Prometheus,
+ * OTLP, {@code SimpleMeterRegistry}, ...) is added to it, which every framework's Micrometer
+ * integration does.</p>
  *
  * @author Adhar Platform Team
  * @since 1.0.0
  * @see MetricsService
- * @see FrameworkDetector
- * @see SpringMetricsAdapter
- * @see QuarkusMetricsAdapter
- * @see MicronautMetricsAdapter
+ * @see MicrometerMetricsService
  */
 public class MetricsFacade implements MetricsService {
 
-    /**
-     * SLF4J logger instance for this class.
-     */
     private static final Logger log = LoggerFactory.getLogger(MetricsFacade.class);
 
-    /**
-     * Singleton instance using volatile for thread-safe lazy initialization.
-     * The volatile keyword ensures visibility of the instance across threads.
-     */
     private static volatile MetricsFacade instance;
 
-    /**
-     * Framework-specific adapter that handles actual metrics operations.
-     * This is set once during construction and never changes.
-     */
     private final MetricsService delegate;
 
     /**
-     * Private constructor to enforce singleton pattern.
-     * <p>
-     * Initializes the facade by detecting the current framework and creating
-     * the appropriate adapter. Logs the initialization for debugging purposes.
-     * </p>
+     * Creates a facade recording into the given registry.
      *
-     * @throws IllegalStateException if framework detection fails or adapter creation fails
+     * @param meterRegistry the registry, typically the container's {@code MeterRegistry} bean
      */
-    private MetricsFacade() {
-        this.delegate = createDelegate();
-        log.info("Initialized MetricsFacade with {} adapter", FrameworkDetector.detect());
+    public MetricsFacade(MeterRegistry meterRegistry) {
+        this(new MicrometerMetricsService(meterRegistry));
     }
 
     /**
-     * Gets the singleton instance of MetricsFacade using double-checked locking.
-     * <p>
-     * This method is thread-safe and ensures only one instance is created even
-     * in multi-threaded environments. The volatile instance field ensures visibility
-     * across threads.
-     * </p>
+     * Creates a facade over any {@link MetricsService}.
      *
-     * <p><b>Example:</b></p>
-     * <pre>{@code
-     * MetricsFacade metrics = MetricsFacade.getInstance();
-     * metrics.increment("application.started");
-     * }</pre>
+     * @param delegate the service every call is delegated to
+     */
+    public MetricsFacade(MetricsService delegate) {
+        if (delegate == null) {
+            throw new IllegalArgumentException("delegate must not be null");
+        }
+        this.delegate = delegate;
+        log.debug("Initialized MetricsFacade with {}", delegate.getClass().getSimpleName());
+    }
+
+    /**
+     * Returns the process-wide facade, recording into {@link Metrics#globalRegistry}.
      *
      * @return the singleton MetricsFacade instance
      */
@@ -213,145 +77,11 @@ public class MetricsFacade implements MetricsService {
         if (instance == null) {
             synchronized (MetricsFacade.class) {
                 if (instance == null) {
-                    instance = new MetricsFacade();
+                    instance = new MetricsFacade(Metrics.globalRegistry);
                 }
             }
         }
         return instance;
-    }
-
-    /**
-     * Creates the appropriate framework-specific adapter based on runtime detection.
-     * <p>
-     * This method uses {@link FrameworkDetector} to determine the runtime framework
-     * and instantiates the corresponding adapter:
-     * </p>
-     * <ul>
-     *   <li><b>Spring Boot:</b> {@link SpringMetricsAdapter} from application context</li>
-     *   <li><b>Quarkus:</b> {@link QuarkusMetricsAdapter} from CDI</li>
-     *   <li><b>Micronaut:</b> {@link MicronautMetricsAdapter} from application context</li>
-     * </ul>
-     *
-     * @return the framework-specific MetricsService adapter
-     * @throws IllegalStateException if framework is unsupported or adapter creation fails
-     */
-    private MetricsService createDelegate() {
-        return switch (FrameworkDetector.detect()) {
-            case SPRING_BOOT -> createSpringAdapter();
-            case QUARKUS -> createQuarkusAdapter();
-            case MICRONAUT -> createMicronautAdapter();
-            case HELIDON -> createHelidonAdapter();
-            case VERTX -> createVertxAdapter();
-            default -> throw new IllegalStateException(
-                    "Unsupported framework: " + FrameworkDetector.detect() +
-                    ". Metrics module supports Spring Boot, Quarkus, Micronaut, Helidon, and Vert.x."
-            );
-        };
-    }
-
-    /**
-     * Creates Spring Boot metrics adapter from application context.
-     * <p>
-     * Retrieves the Spring application context and gets the {@link SpringMetricsAdapter}
-     * bean. If Spring context is not available, throws an exception.
-     * </p>
-     *
-     * @return Spring Boot metrics adapter
-     * @throws IllegalStateException if Spring context is not available
-     */
-    private MetricsService createSpringAdapter() {
-        try {
-            log.debug("Creating Spring Boot metrics adapter");
-            // Try to get Spring context via ServiceLoader or reflection
-            var meterRegistry = io.micrometer.core.instrument.Metrics.globalRegistry;
-            return new SpringMetricsAdapter(meterRegistry);
-        } catch (Exception e) {
-            log.error("Failed to create Spring metrics adapter", e);
-            throw new IllegalStateException("Spring context not available. Ensure Spring Boot is properly configured.", e);
-        }
-    }
-
-    /**
-     * Creates Quarkus metrics adapter from CDI.
-     * <p>
-     * Uses Quarkus Arc CDI container to obtain the {@link QuarkusMetricsAdapter}.
-     * The adapter is automatically discovered and initialized by Quarkus.
-     * </p>
-     *
-     * @return Quarkus metrics adapter
-     * @throws IllegalStateException if Quarkus CDI is not available
-     */
-    private MetricsService createQuarkusAdapter() {
-        try {
-            log.debug("Creating Quarkus metrics adapter");
-            return new QuarkusMetricsAdapter();
-        } catch (Exception e) {
-            log.error("Failed to create Quarkus metrics adapter", e);
-            throw new IllegalStateException("Quarkus CDI not available. Ensure Quarkus is properly configured.", e);
-        }
-    }
-
-    /**
-     * Creates Micronaut metrics adapter from application context.
-     * <p>
-     * Retrieves the Micronaut application context and gets the {@link MicronautMetricsAdapter}
-     * bean. If Micronaut context is not available, throws an exception.
-     * </p>
-     *
-     * @return Micronaut metrics adapter
-     * @throws IllegalStateException if Micronaut context is not available
-     */
-    private MetricsService createMicronautAdapter() {
-        try {
-            log.debug("Creating Micronaut metrics adapter");
-            var meterRegistry = io.micrometer.core.instrument.Metrics.globalRegistry;
-            return new MicronautMetricsAdapter(meterRegistry);
-        } catch (Exception e) {
-            log.error("Failed to create Micronaut metrics adapter", e);
-            throw new IllegalStateException("Micronaut context not available. Ensure Micronaut is properly configured.", e);
-        }
-    }
-
-    /**
-     * Creates Helidon metrics adapter.
-     * <p>
-     * Instantiates the {@code HelidonMetricsAdapter} which internally creates its own
-     * SimpleMeterRegistry. Falls back to an error if the adapter is not on the classpath.
-     * </p>
-     *
-     * @return Helidon metrics adapter
-     * @throws IllegalStateException if the Helidon adapter is not available
-     */
-    private MetricsService createHelidonAdapter() {
-        try {
-            log.debug("Creating Helidon metrics adapter");
-            var adapterClass = Class.forName("com.adhar.kit.metrics.helidon.HelidonMetricsAdapter");
-            return (MetricsService) adapterClass.getDeclaredConstructor().newInstance();
-        } catch (Exception e) {
-            log.error("Failed to create Helidon metrics adapter", e);
-            throw new IllegalStateException("Helidon metrics adapter not available. Ensure adhar-kit-metrics Helidon dependencies are on the classpath.", e);
-        }
-    }
-
-    /**
-     * Creates Vert.x metrics adapter.
-     * <p>
-     * Instantiates the {@code VertxMetricsAdapter} which internally creates its own
-     * SimpleMeterRegistry. Falls back to an error if the adapter is not on the classpath.
-     * </p>
-     *
-     * @return Vert.x metrics adapter
-     * @throws IllegalStateException if the Vert.x adapter is not available
-     */
-    private MetricsService createVertxAdapter() {
-        try {
-            log.debug("Creating Vert.x metrics adapter");
-            var adapterClass = Class.forName("com.adhar.kit.metrics.vertx.VertxMetricsAdapter");
-            return (MetricsService) adapterClass.getDeclaredConstructor().newInstance();
-        } catch (Exception e) {
-            log.error("Failed to create Vert.x metrics adapter", e);
-            throw new IllegalStateException("Vert.x metrics adapter not available. Ensure adhar-kit-metrics Vert.x dependencies are on the classpath.", e);
-        }
     }
 
     /**

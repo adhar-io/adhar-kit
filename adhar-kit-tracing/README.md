@@ -4,8 +4,8 @@
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2+-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Quarkus](https://img.shields.io/badge/Quarkus-3.x-blue.svg)](https://quarkus.io/)
-[![Micronaut](https://img.shields.io/badge/Micronaut-4.x-blue.svg)](https://micronaut.io/)
+[![Quarkus](https://img.shields.io/badge/Quarkus-4.0+-blue.svg)](https://quarkus.io/)
+[![Micronaut](https://img.shields.io/badge/Micronaut-5.0+-blue.svg)](https://micronaut.io/)
 [![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-1.x-blue.svg)](https://opentelemetry.io/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -283,6 +283,19 @@ and shapes JDBC spans with `jdbc.includes=connection,query` and
 `jdbc.datasource-proxy.include-parameter-values=false`. Set any of them in the application to
 override. Build clients from the injected builders (`RestClient.Builder`, `WebClient.Builder`,
 `RestTemplateBuilder`): `RestClient.create()` / `new RestTemplate()` are not observed.
+
+## Outside Spring Boot
+
+`TracingFacade.getInstance()` traces through the OpenTelemetry API
+(`OpenTelemetryTracingService`, instrumentation scope `com.adhar.kit`): spans go to
+`GlobalOpenTelemetry`, looked up on every span, so an agent or SDK that installs itself later is
+still used; the kit never installs a global itself, and without one the spans are no-ops. Pass
+your own with `new TracingFacade(openTelemetry)`. Through adhar-kit-starter the CDI producer
+(Quarkus, Helidon MP) and the Micronaut factory hand the container's `OpenTelemetry` bean to the
+facade. A failed operation in `executeInSpan` records the exception, sets status `ERROR` and is
+rethrown unchanged. On Spring Boot the facade uses Micrometer Tracing's `Tracer`
+(`SpringTracingAdapter`) instead. The former per-framework adapters were never compiled and are
+gone.
 
 ## Configuration Reference
 

@@ -1,5 +1,7 @@
 package com.adhar.kit.batch.writer;
 
+import com.adhar.kit.batch.lineage.LineageDataset;
+import com.adhar.kit.batch.lineage.LineageDatasets;
 import org.springframework.batch.infrastructure.item.database.ItemSqlParameterSourceProvider;
 import org.springframework.batch.infrastructure.item.database.JdbcBatchItemWriter;
 import org.springframework.batch.infrastructure.item.database.builder.JdbcBatchItemWriterBuilder;
@@ -202,7 +204,7 @@ public final class PostgresUpsertItemWriterBuilder<T> {
                 .assertUpdates(!sql.endsWith("DO NOTHING"))
                 .build();
         writer.afterPropertiesSet();
-        return writer;
+        return LineageDatasets.output(writer, LineageDataset.jdbc(dataSource, table));
     }
 
     @SuppressWarnings("unchecked")

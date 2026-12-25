@@ -42,7 +42,7 @@ public final class AdharBatchApplication {
      */
     static final Set<String> RUN_SELECTORS = Set.of("adhar.batch.role", "adhar.batch.distribution",
             "adhar.batch.partition.transport", "adhar.batch.partition.grid-size", "adhar.batch.partition.timeout",
-            "adhar.batch.partition.poll-interval");
+            "adhar.batch.partition.poll-interval", "adhar.batch.chunking.timeout");
 
     private AdharBatchApplication() {
     }

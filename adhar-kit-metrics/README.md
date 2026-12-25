@@ -4,8 +4,8 @@
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2+-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Quarkus](https://img.shields.io/badge/Quarkus-3.x-blue.svg)](https://quarkus.io/)
-[![Micronaut](https://img.shields.io/badge/Micronaut-4.x-blue.svg)](https://micronaut.io/)
+[![Quarkus](https://img.shields.io/badge/Quarkus-4.0+-blue.svg)](https://quarkus.io/)
+[![Micronaut](https://img.shields.io/badge/Micronaut-5.0+-blue.svg)](https://micronaut.io/)
 [![Micrometer](https://img.shields.io/badge/Micrometer-1.12+-blue.svg)](https://micrometer.io/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -49,44 +49,23 @@ The **adhar-kit-metrics** module provides a robust, framework-agnostic metrics i
 ### Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                      MetricsFacade                          │
-│         (Framework-Agnostic Singleton API)                  │
-└─────────────────────────────────────────────────────────────┘
-                            │
-         ┌──────────────────┼──────────────────┐
-         │                  │                  │
-         ▼                  ▼                  ▼
-┌─────────────────┐ ┌─────────────────┐ ┌─────────────────┐
-│ Spring Adapter  │ │ Quarkus Adapter │ │Micronaut Adapter│
-│                 │ │                 │ │                 │
-│ @Service        │ │@ApplicationScoped│ │  @Singleton     │
-│ Spring DI       │ │    Quarkus CDI  │ │  Micronaut DI   │
-└─────────────────┘ └─────────────────┘ └─────────────────┘
-         │                  │                  │
-         └──────────────────┼──────────────────┘
-                            ▼
-                  ┌──────────────────┐
-                  │  MeterRegistry   │
-                  │   (Micrometer)   │
-                  └──────────────────┘
+MetricsFacade (framework-agnostic singleton API)
+        │
+        ▼
+MetricsService ── MicrometerMetricsService ──► MeterRegistry (Micrometer)
+                  (every runtime)              │
+                                               ├─ Spring Boot: Boot's registry (SpringMetricsAdapter)
+                                               ├─ Quarkus / Helidon MP: the CDI MeterRegistry bean
+                                               ├─ Micronaut: the context's MeterRegistry bean
+                                               └─ otherwise: Micrometer's global registry
 ```
 
-### Automatic Framework Detection
-
-The module automatically detects your framework at runtime:
-
-```java
-// Works in Spring Boot, Quarkus, or Micronaut automatically
-MetricsFacade metrics = MetricsFacade.getInstance();
-metrics.increment("orders.created");
-```
-
-**Detection Order:**
-1. Check for Spring Boot application context
-2. Check for Quarkus Arc CDI container
-3. Check for Micronaut application context
-4. Throw exception if no framework detected
+`MetricsFacade.getInstance()` records into `Metrics.globalRegistry`; add your registry to it
+(`Metrics.addRegistry(...)`; Quarkus' and Micronaut's Micrometer extensions do) or pass one:
+`new MetricsFacade(meterRegistry)`. Through adhar-kit-starter the CDI producer and the Micronaut
+factory hand the container's own `MeterRegistry` to the facade (`AdharFacadeBindings`). There is
+one implementation for every framework, so the matrix above holds by construction; each runtime
+is exercised by a test in `adhar-kit-it`.
 
 ---
 

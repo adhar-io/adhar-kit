@@ -4,8 +4,8 @@
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2+-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Quarkus](https://img.shields.io/badge/Quarkus-3.x-blue.svg)](https://quarkus.io/)
-[![Micronaut](https://img.shields.io/badge/Micronaut-4.x-blue.svg)](https://micronaut.io/)
+[![Quarkus](https://img.shields.io/badge/Quarkus-4.0+-blue.svg)](https://quarkus.io/)
+[![Micronaut](https://img.shields.io/badge/Micronaut-5.0+-blue.svg)](https://micronaut.io/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 **Version:** 0.1.0-SNAPSHOT  
@@ -92,6 +92,25 @@ long days = DateTimeUtils.daysBetween(start, end);
 ```
 
 ---
+
+## 🧭 Framework detection
+
+`FrameworkDetector.detect()` reports the runtime that started the application, by
+**declaration**: a class on the classpath proves nothing, because adhar-kit-starter brings Spring
+Boot jars to every application and fabric8's HTTP client brings vertx-core.
+
+1. Integration points call `FrameworkDetector.declare(framework)`: this module registers a
+   `SpringApplicationRunListener` in `META-INF/spring.factories`, so any started
+   `SpringApplication` declares `SPRING_BOOT`; adhar-kit-starter's CDI producer, Micronaut factory
+   and Helidon SE / Vert.x bootstraps declare theirs. The first declaration stands, except that
+   a container framework replaces `VERTX`.
+2. Until something declares: Quarkus (`io.quarkus.runtime.Quarkus`), Micronaut
+   (`io.micronaut.context.ApplicationContext`) or Helidon (`io.helidon.webserver.WebServer`,
+   `io.helidon.microprofile.cdi.Main`) on the classpath, in that order: the kit never brings them.
+3. Then `VERTX` when the caller runs on a Vert.x context thread.
+4. Otherwise `OTHER`.
+
+`declaredFramework()` returns what was declared (or `null`); `resetForTesting()` clears it.
 
 ## 🎯 Core Features
 

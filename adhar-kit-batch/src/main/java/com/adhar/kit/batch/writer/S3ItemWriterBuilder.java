@@ -1,5 +1,7 @@
 package com.adhar.kit.batch.writer;
 
+import com.adhar.kit.batch.lineage.LineageDataset;
+import com.adhar.kit.batch.lineage.LineageDatasets;
 import org.springframework.batch.infrastructure.item.file.transform.LineAggregator;
 import software.amazon.awssdk.services.s3.S3Client;
 
@@ -97,6 +99,6 @@ public final class S3ItemWriterBuilder<T> {
         S3PartItemWriter<T> writer = new S3PartItemWriter<>(client, bucket, prefix, partFormat, contentType,
                 lineAggregator != null ? lineAggregator : JsonLinesItemWriterBuilder.lineAggregator());
         writer.setName(name);
-        return writer;
+        return LineageDatasets.output(writer, LineageDataset.s3(bucket, prefix));
     }
 }

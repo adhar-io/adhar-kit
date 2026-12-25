@@ -66,6 +66,9 @@
 
         <!-- Testing -->
         <wiremock.version>3.13.3</wiremock.version>
+        <!-- Lineage: the OpenLineage Java client's HTTP transport (adhar-kit-batch, design 0025
+             KIT-4.2, an optional dependency of the batch module) -->
+        <openlineage-java.version>1.56.0</openlineage-java.version>
 
         <!-- CloudEvents -->
         <cloudevents.version>5.1.0</cloudevents.version>
@@ -437,6 +440,13 @@
                 <groupId>org.wiremock</groupId>
                 <artifactId>wiremock-standalone</artifactId>
                 <version>${wiremock.version}</version>
+            </dependency>
+
+            <!-- OpenLineage Java client (adhar-kit-batch lineage, optional) -->
+            <dependency>
+                <groupId>io.openlineage</groupId>
+                <artifactId>openlineage-java</artifactId>
+                <version>${openlineage-java.version}</version>
             </dependency>
 
             <!-- Awaitility is managed by the Spring Boot 4.1 BOM -->

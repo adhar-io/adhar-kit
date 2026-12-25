@@ -14,6 +14,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.batch.jdbc.autoconfigure.BatchDataSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
@@ -25,7 +26,9 @@ import javax.sql.DataSource;
  * Spring Integration JDBC (both optional dependencies of the kit): the {@code jdbc} partition
  * transport on the JobRepository's database, the {@link RemotePartitioning} a job builds its manager
  * step with, and a worker's {@link PartitionWorker}, {@link StaleRequestGuard} and
- * {@link WorkerStopHandler}. Nothing here touches the database at startup.
+ * {@link WorkerStopHandler}; a chunked run ({@code adhar.batch.distribution=chunked}) gets no worker
+ * beans here, its workers serve chunks ({@code com.adhar.kit.batch.chunking}). Nothing here touches
+ * the database at startup.
  *
  * <p>Without those dependencies a worker pod exits 2 ({@code unsupported}) naming them.</p>
  *
@@ -82,6 +85,7 @@ public class RemotePartitioningAutoConfiguration {
      * @return the worker half of the stale-request guard
      */
     @Bean
+    @ConditionalOnProperty(name = "adhar.batch.distribution", havingValue = "partitioned", matchIfMissing = true)
     @ConditionalOnMissingBean
     public StaleRequestGuard staleRequestGuard(JobRepository jobRepository) {
         return new StaleRequestGuard(jobRepository);
@@ -91,6 +95,7 @@ public class RemotePartitioningAutoConfiguration {
      * @return a worker's graceful stop
      */
     @Bean
+    @ConditionalOnProperty(name = "adhar.batch.distribution", havingValue = "partitioned", matchIfMissing = true)
     @ConditionalOnMissingBean
     public WorkerStopHandler workerStopHandler() {
         return new WorkerStopHandler();
@@ -106,6 +111,7 @@ public class RemotePartitioningAutoConfiguration {
      * @return what a worker pod runs instead of the job
      */
     @Bean
+    @ConditionalOnProperty(name = "adhar.batch.distribution", havingValue = "partitioned", matchIfMissing = true)
     @ConditionalOnMissingBean
     @ConditionalOnBean(JdbcPartitionTransport.class)
     public PartitionWorker partitionWorker(JdbcPartitionTransport transport, StaleRequestGuard guard,

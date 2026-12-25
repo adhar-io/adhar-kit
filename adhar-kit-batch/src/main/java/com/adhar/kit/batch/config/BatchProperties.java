@@ -63,7 +63,20 @@ import java.util.regex.Pattern;
  *       poll-interval: 5s           # how often the manager and idle workers look at the repository
  *       timeout:                    # how long the manager waits for every partition; unset waits until
  *                                   # the pod's deadline (ADHAR_BATCH_PARTITION_TIMEOUT)
- *     distribution: partitioned     # partitioned | chunked (not in this kit: refused) (ADHAR_BATCH_DISTRIBUTION)
+ *     distribution: partitioned     # partitioned | chunked (ADHAR_BATCH_DISTRIBUTION; chunked: remote chunking)
+ *     chunking:                     # remote chunking (distribution chunked) and local chunking (role single)
+ *       timeout:                    # how long the manager waits for outstanding replies; unset waits until
+ *                                   # the pod's deadline (ADHAR_BATCH_CHUNKING_TIMEOUT)
+ *       throttle-limit: 6           # chunks the manager has in flight at once
+ *       poll-interval: 5s           # how often an idle worker looks at the repository for the end of the run
+ *       local-threads:              # local chunking: chunks processed at once; unset = available processors
+ *       trusted-packages: []        # packages a worker may deserialize chunk items from, besides the
+ *                                   # application's own (@SpringBootApplication) packages
+ *                                   # the connection is env only: ADHAR_BATCH_CHUNKING_{REQUESTS,REPLIES}_*, _PASSWORD
+ *     lineage:                      # OpenLineage, when OPENLINEAGE_URL is set and openlineage-java is present
+ *       flush-timeout: 5s           # the most a run's end waits for its events to be sent
+ *       request-timeout: 5s         # one HTTP request to the receiver
+ *       queue-capacity: 64          # events waiting to be sent; the oldest is dropped beyond it
  *     scheduler:                    # embedded mode - not the platform path
  *       enabled: false
  *       engine: simple              # simple | quartz (design 0025 §5.20)
@@ -170,13 +183,17 @@ public class BatchProperties {
     private final Partition partition = new Partition();
 
     /**
-     * Which manager and worker beans a partitioned run's role selects: {@code partitioned}
-     * (remote partitioning) or {@code chunked} (remote chunking, which this kit does not implement:
-     * every pod of such a run exits 2, {@code unsupported-distribution}). The platform sets it
-     * through {@code ADHAR_BATCH_DISTRIBUTION}, only on a chunked run, and the mode
-     * ({@code ADHAR_BATCH_MODE}) is ignored on a pod that carries that variable.
+     * Which manager and worker beans a distributed run's role selects: {@code partitioned}
+     * (remote partitioning, design 0025 §5.10) or {@code chunked} (remote chunking over the run's
+     * two RabbitMQ queues, §5.11). The platform sets it through {@code ADHAR_BATCH_DISTRIBUTION},
+     * only on a chunked run, and the mode ({@code ADHAR_BATCH_MODE}) is ignored on a pod that
+     * carries that variable.
      */
     private Distribution distribution = Distribution.PARTITIONED;
+
+    private final Chunking chunking = new Chunking();
+
+    private final Lineage lineage = new Lineage();
 
     public boolean isEnabled() {
         return enabled;
@@ -282,6 +299,14 @@ public class BatchProperties {
         this.distribution = distribution;
     }
 
+    public Chunking getChunking() {
+        return chunking;
+    }
+
+    public Lineage getLineage() {
+        return lineage;
+    }
+
     /**
      * Checks the values a misconfiguration would otherwise turn into a confusing failure much
      * later (a schema name that needs quoting, a renewal slower than the lease it renews).
@@ -338,6 +363,17 @@ public class BatchProperties {
                 + retention.keepLast);
         require(partition.timeout == null || isPositive(partition.timeout),
                 "adhar.batch.partition.timeout must be positive when set, was " + partition.timeout);
+        require(chunking.timeout == null || isPositive(chunking.timeout),
+                "adhar.batch.chunking.timeout must be positive when set, was " + chunking.timeout);
+        require(chunking.throttleLimit >= 1, "adhar.batch.chunking.throttle-limit must be at least 1, was "
+                + chunking.throttleLimit);
+        require(isPositive(chunking.pollInterval), "adhar.batch.chunking.poll-interval must be positive");
+        require(chunking.localThreads == null || chunking.localThreads >= 1,
+                "adhar.batch.chunking.local-threads must be at least 1 when set, was " + chunking.localThreads);
+        require(isPositive(lineage.flushTimeout), "adhar.batch.lineage.flush-timeout must be positive");
+        require(isPositive(lineage.requestTimeout), "adhar.batch.lineage.request-timeout must be positive");
+        require(lineage.queueCapacity >= 1, "adhar.batch.lineage.queue-capacity must be at least 1, was "
+                + lineage.queueCapacity);
     }
 
     private static boolean isPositive(Duration duration) {
@@ -723,8 +759,136 @@ public class BatchProperties {
     public enum Distribution {
         /** Remote partitioning: a manager hands partitions to workers through the partition channel. */
         PARTITIONED,
-        /** Remote chunking over a durable queue. Not in this kit (design 0025, deferred): a run that names it is refused. */
+        /**
+         * Remote chunking (design 0025 §5.11): the manager reads and sends each chunk through the
+         * request queue; workers process and write it and answer on the reply queue.
+         */
         CHUNKED
+    }
+
+    /**
+     * Chunking (design 0025 §5.11, KIT-4.1). Remote chunking runs with
+     * {@code adhar.batch.distribution=chunked}: the manager pod reads, workers process and write.
+     * Its broker connection is never a property: it comes from the environment the
+     * {@code BatchJob} composition sets, {@code ADHAR_BATCH_CHUNKING_REQUESTS_*},
+     * {@code ADHAR_BATCH_CHUNKING_REPLIES_*} and {@code ADHAR_BATCH_CHUNKING_PASSWORD}. Outside the
+     * platform (role {@code single}) the same step runs as local chunking in one process.
+     */
+    public static class Chunking {
+
+        /**
+         * How long the manager waits for outstanding replies, while it throttles and when its step
+         * ends, before it fails the step (retryable). Unset, it waits until the pod's deadline; the
+         * platform passes the run's activeDeadlineSeconds less five minutes (half the deadline when
+         * that is longer) as {@code ADHAR_BATCH_CHUNKING_TIMEOUT}.
+         */
+        private Duration timeout;
+
+        /**
+         * Chunks the manager has sent and not yet heard back about before it waits for a reply.
+         * Their reader state is committed, so a manager that dies loses at most this many replies.
+         */
+        private int throttleLimit = 6;
+
+        /** How often an idle worker reads the JobRepository for the end of the run. */
+        private Duration pollInterval = Duration.ofSeconds(5);
+
+        /**
+         * Local chunking (role {@code single}): chunks processed and written at once. Unset, the
+         * available processors.
+         */
+        private Integer localThreads;
+
+        /**
+         * Packages ({@code com.acme.orders}, covering its sub-packages) whose classes a worker may
+         * deserialize from a chunk, besides {@code java.*}, Spring Batch's and the application's own
+         * packages (those of its {@code @SpringBootApplication}). Anything else is a poison chunk.
+         */
+        private List<String> trustedPackages = new ArrayList<>();
+
+        public Duration getTimeout() {
+            return timeout;
+        }
+
+        public void setTimeout(Duration timeout) {
+            this.timeout = timeout;
+        }
+
+        public int getThrottleLimit() {
+            return throttleLimit;
+        }
+
+        public void setThrottleLimit(int throttleLimit) {
+            this.throttleLimit = throttleLimit;
+        }
+
+        public Duration getPollInterval() {
+            return pollInterval;
+        }
+
+        public void setPollInterval(Duration pollInterval) {
+            this.pollInterval = pollInterval;
+        }
+
+        public Integer getLocalThreads() {
+            return localThreads;
+        }
+
+        public void setLocalThreads(Integer localThreads) {
+            this.localThreads = localThreads;
+        }
+
+        public List<String> getTrustedPackages() {
+            return trustedPackages;
+        }
+
+        public void setTrustedPackages(List<String> trustedPackages) {
+            this.trustedPackages = trustedPackages;
+        }
+    }
+
+    /**
+     * OpenLineage run events (design 0025 §5.11, KIT-4.2), sent when the platform sets
+     * {@code OPENLINEAGE_URL} (with {@code OPENLINEAGE_ENDPOINT}, {@code OPENLINEAGE_NAMESPACE}
+     * and optionally {@code OPENLINEAGE_API_KEY}, the only variables read) and the application has
+     * {@code io.openlineage:openlineage-java}. Sending is asynchronous and bounded: a receiver that
+     * is down, slow or refuses the token never changes a run's exit code, and delays its end by at
+     * most {@link #getFlushTimeout() flush-timeout}.
+     */
+    public static class Lineage {
+
+        /** The most the end of the run (the context's shutdown) waits for unsent events. */
+        private Duration flushTimeout = Duration.ofSeconds(5);
+
+        /** One HTTP request to the receiver, connect and response. */
+        private Duration requestTimeout = Duration.ofSeconds(5);
+
+        /** Events waiting to be sent; beyond it the oldest is dropped (and counted). */
+        private int queueCapacity = 64;
+
+        public Duration getFlushTimeout() {
+            return flushTimeout;
+        }
+
+        public void setFlushTimeout(Duration flushTimeout) {
+            this.flushTimeout = flushTimeout;
+        }
+
+        public Duration getRequestTimeout() {
+            return requestTimeout;
+        }
+
+        public void setRequestTimeout(Duration requestTimeout) {
+            this.requestTimeout = requestTimeout;
+        }
+
+        public int getQueueCapacity() {
+            return queueCapacity;
+        }
+
+        public void setQueueCapacity(int queueCapacity) {
+            this.queueCapacity = queueCapacity;
+        }
     }
 
     /**
@@ -811,7 +975,7 @@ public class BatchProperties {
             JDBC,
             /** Reserved. */
             KAFKA,
-            /** Reserved: RabbitMQ arrives with remote chunking (Phase 4). */
+            /** Reserved: RabbitMQ carries remote chunking ({@code adhar.batch.distribution=chunked}), not partitions. */
             AMQP
         }
     }

@@ -4,6 +4,7 @@ import com.adhar.kit.batch.support.RunnerExitCodeApp;
 import com.adhar.kit.batch.support.RunnerJobs;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.tomakehurst.wiremock.WireMockServer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,6 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -104,9 +111,9 @@ class RunnerExitCodeIT {
     @ValueSource(strings = {"ADHAR_BATCH_ROLE=manager", "ADHAR_BATCH_ROLE=worker",
             "ADHAR_BATCH_ROLE=indexed,JOB_COMPLETION_INDEX=3", "ADHAR_BATCH_ROLE=manager,ADHAR_BATCH_MODE=partitioned",
             "ADHAR_BATCH_ROLE=indexed,JOB_COMPLETION_INDEX=0,ADHAR_BATCH_MODE=embedded,SPRING_BATCH_JOB_ENABLED=true"})
-    @DisplayName("2 unsupported-distribution: every pod of a chunked run, in any role and whatever ADHAR_BATCH_MODE "
-            + "says, and no job is started")
-    void chunkedIsRefusedOnEveryPod(String settings) throws Exception {
+    @DisplayName("2 chunking-connection: a pod of a chunked run without its ADHAR_BATCH_CHUNKING_* variables fails "
+            + "closed, in any role and whatever ADHAR_BATCH_MODE says, and no job is started")
+    void chunkedWithoutItsQueuesFailsClosed(String settings) throws Exception {
         Map<String, String> env = new HashMap<>(Map.of("ADHAR_BATCH_PARAMS", "{\"businessDate\":\"2026-11-03\"}",
                 "ADHAR_BATCH_DISTRIBUTION", "chunked"));
         for (String setting : settings.split(",")) {
@@ -118,26 +125,86 @@ class RunnerExitCodeIT {
         assertThat(result.exitCode()).as(result.stdout()).isEqualTo(2);
         assertThat(result.summary()).as(result.stdout()).isNotNull();
         assertThat(result.summary().get("outcome").asText()).isEqualTo("invalid");
-        assertThat(result.summary().get("reason").asText()).isEqualTo("unsupported-distribution");
+        assertThat(result.summary().get("reason").asText()).isEqualTo("chunking-connection");
         assertThat(result.summary().has("executionId")).as("nothing was started").isFalse();
+        assertThat(result.stdout()).contains("ADHAR_BATCH_CHUNKING_REQUESTS_host is not set",
+                "ADHAR_BATCH_CHUNKING_PASSWORD is not set");
         assertThat(result.stdout()).as("no job ran, the named one or any other, as a single run")
                 .doesNotContain("] starting").doesNotContain("Executing step").doesNotContain("launched with");
     }
 
     @Test
-    @DisplayName("0: OPENLINEAGE_* on a run changes nothing but one line that names the variables, never a value")
-    void lineageVariablesChangeNothing() throws Exception {
-        Result result = run(Map.of("ADHAR_BATCH_PARAMS", "{\"businessDate\":\"2026-11-03\"}",
-                "OPENLINEAGE_URL", "http://127.0.0.1:1/unreachable", "OPENLINEAGE_NAMESPACE", "adhar/org/team/dev",
-                "OPENLINEAGE_API_KEY", "bot-token-value"));
+    @DisplayName("2 chunking-connection: every queue variable but the password is no connection either, and the "
+            + "password is never printed")
+    void chunkedWithoutThePasswordFailsClosed() throws Exception {
+        Map<String, String> env = new HashMap<>(Map.of("ADHAR_BATCH_PARAMS", "{\"businessDate\":\"2026-11-03\"}",
+                "ADHAR_BATCH_DISTRIBUTION", "chunked", "ADHAR_BATCH_ROLE", "manager"));
+        for (String side : new String[] {"REQUESTS", "REPLIES"}) {
+            String prefix = "ADHAR_BATCH_CHUNKING_" + side + "_";
+            env.putAll(Map.of(prefix + "host", "127.0.0.1", prefix + "port", "1", prefix + "vhost", "acme",
+                    prefix + "queue", "acme.score-" + side.toLowerCase(), prefix + "deadLetterQueue",
+                    "acme.score-" + side.toLowerCase() + "-dlq", prefix + "username", "org-acme",
+                    prefix + "passwordSecret", "tenant-acme-delivery", prefix + "passwordKey", "rabbitmq-password"));
+        }
+        Result result = run(env);
 
-        assertThat(result.exitCode()).as(result.stdout()).isZero();
-        assertThat(result.summary().get("outcome").asText()).isEqualTo("completed");
-        assertThat(result.stdout().lines().filter(line -> line.contains("OpenLineage")).toList())
-                .as(result.stdout()).singleElement().asString()
-                .contains("OPENLINEAGE_URL, OPENLINEAGE_NAMESPACE, OPENLINEAGE_API_KEY set")
-                .doesNotContain("OPENLINEAGE_ENDPOINT");
-        assertThat(result.stdout()).doesNotContain("bot-token-value", "127.0.0.1:1", "adhar/org/team/dev");
+        assertThat(result.exitCode()).as(result.stdout()).isEqualTo(2);
+        assertThat(result.summary().get("reason").asText()).isEqualTo("chunking-connection");
+        assertThat(result.summary().get("exitDescription").asText()).contains("ADHAR_BATCH_CHUNKING_PASSWORD is not set")
+                .doesNotContain("REQUESTS_host");
+    }
+
+    @Test
+    @DisplayName("0: a lineage receiver answering 401 changes neither the exit code nor what the run did; the token "
+            + "is never printed")
+    void aRefusingLineageReceiverChangesNothing() throws Exception {
+        WireMockServer receiver = new WireMockServer(options().dynamicPort());
+        receiver.start();
+        try {
+            receiver.stubFor(post(urlEqualTo("/api/v1/openlineage/lineage")).willReturn(aResponse().withStatus(401)));
+            Result result = run(Map.of("ADHAR_BATCH_PARAMS", "{\"businessDate\":\"2026-11-03\"}",
+                    "OPENLINEAGE_URL", receiver.baseUrl(), "OPENLINEAGE_ENDPOINT", "/api/v1/openlineage/lineage",
+                    "OPENLINEAGE_NAMESPACE", "adhar/org/team/dev", "OPENLINEAGE_API_KEY", "bot-token-value"));
+
+            assertThat(result.exitCode()).as(result.stdout()).isZero();
+            assertThat(result.summary().get("outcome").asText()).isEqualTo("completed");
+            receiver.verify(2, postRequestedFor(urlEqualTo("/api/v1/openlineage/lineage"))
+                    .withHeader("Authorization", equalTo("Bearer bot-token-value")));
+            assertThat(result.stdout()).contains("was not accepted by").doesNotContain("bot-token-value");
+        } finally {
+            receiver.stop();
+        }
+    }
+
+    @Test
+    @DisplayName("0: a lineage receiver that never answers adds no more than the flush timeout to the run")
+    void aHungLineageReceiverCostsAtMostTheFlushTimeout() throws Exception {
+        WireMockServer receiver = new WireMockServer(options().dynamicPort());
+        receiver.start();
+        try {
+            receiver.stubFor(post(urlEqualTo("/api/v1/lineage"))
+                    .willReturn(aResponse().withStatus(200).withFixedDelay(60_000)));
+            Map<String, String> plain = Map.of("ADHAR_BATCH_PARAMS", "{\"businessDate\":\"2026-11-03\"}");
+            long started = System.nanoTime();
+            assertThat(run(plain).exitCode()).isZero();
+            Duration baseline = Duration.ofNanos(System.nanoTime() - started);
+
+            Map<String, String> lineage = new HashMap<>(plain);
+            lineage.putAll(Map.of("ADHAR_BATCH_PARAMS", "{\"businessDate\":\"2026-11-04\"}",
+                    "OPENLINEAGE_URL", receiver.baseUrl(), "ADHAR_BATCH_LINEAGE_FLUSHTIMEOUT", "1s",
+                    "ADHAR_BATCH_LINEAGE_REQUESTTIMEOUT", "120s"));
+            started = System.nanoTime();
+            Result result = run(lineage);
+            Duration hung = Duration.ofNanos(System.nanoTime() - started);
+
+            assertThat(result.exitCode()).as(result.stdout()).isZero();
+            assertThat(result.summary().get("outcome").asText()).isEqualTo("completed");
+            assertThat(hung).as("baseline %s; the receiver would hold a request for 60 s", baseline)
+                    .isLessThan(baseline.plusSeconds(1).plusSeconds(6));
+            assertThat(result.stdout()).contains("were not sent within the flush timeout");
+        } finally {
+            receiver.stop();
+        }
     }
 
     @Test

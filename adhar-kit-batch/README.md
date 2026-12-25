@@ -42,7 +42,9 @@ on `adhar-kit-starter` gets none of it (the starter carries this module as optio
 
 Optional, when used: `io.awspring.cloud:spring-cloud-aws-starter-s3` (S3/RustFS I/O),
 `io.micrometer:micrometer-tracing` (the trace filter), `io.micrometer:micrometer-registry-otlp` and
-`org.springframework.boot:spring-boot-opentelemetry` (OTLP metrics push, see adhar-kit-metrics).
+`org.springframework.boot:spring-boot-opentelemetry` (OTLP metrics push, see adhar-kit-metrics),
+`org.springframework.batch:spring-batch-integration` + `org.springframework.integration:spring-integration-amqp`
+(remote chunking), `io.openlineage:openlineage-java` (lineage events).
 Tests: `com.adhar.kit:adhar-kit-test-commons`, `org.springframework.batch:spring-batch-test`,
 `org.testcontainers:testcontainers-postgresql`.
 
@@ -124,7 +126,7 @@ timeout, starts the named job once and exits.
 |---|---|
 | 0 | Completed, or skipped: already complete, a duplicate run still alive, not a business day (`calendar`) |
 | 1 | The JVM or context failed before the run (retried) |
-| 2 | Invalid request: parameters, unknown job, incrementer, in-memory repository, migration, business date, unsupported, remote chunking (`unsupported-distribution`), a role, distribution or partition setting that does not bind, a missing or invalid calendar (`calendar-file`), a restart of a job that lost a step (`definition-changed`) (not retried) |
+| 2 | Invalid request: parameters, unknown job, incrementer, in-memory repository, migration, business date, unsupported, a chunked pod that cannot reach its queues (`chunking-connection`), a role, distribution or partition setting that does not bind, a missing or invalid calendar (`calendar-file`), a restart of a job that lost a step (`definition-changed`) (not retried) |
 | 3 | Failed, not retryable: `NonRetryableBatchException`, skip limit exceeded, control totals (`control-totals`) (not retried) |
 | 4 | Stopped on request |
 | 5 | Failed, retryable |
@@ -318,24 +320,132 @@ run's identity from its declared parameters exactly as the manager does.
 The transports `kafka` and `amqp` are reserved names: a partitioned run that names one exits 2
 (`unsupported`).
 
-### Not in this kit: remote chunking and lineage
+## Remote chunking (a manager reads, workers process and write)
 
-The platform's `BatchJob` accepts `mode: chunked` and `lineage.enabled`; this kit implements
-neither (design 0025, deferred), and says so instead of doing something else:
+A `BatchJob` with `mode: chunked` runs one manager pod and worker pods. The manager reads, and
+sends each chunk as a message to the run's request queue; the workers process and write it in
+their own transaction and answer on the reply queue. Use it when a job is bound by processing or
+writing rather than reading, and cannot be split by key (otherwise partition it: it scales further
+and restarts more precisely). It needs `spring-batch-integration` and `spring-integration-amqp`.
 
-- **`ADHAR_BATCH_DISTRIBUTION=chunked`** (`adhar.batch.distribution`): every pod of the run, the
-  manager, each worker and each indexed pod, exits 2 with the reason `unsupported-distribution`
-  before parameters are resolved or a step runs. No pod runs the job as a single run. The ops
-  commands (`ADHAR_BATCH_COMMAND`) still work on such a template. Use `mode: partitioned` or
-  `single`.
-- **`ADHAR_BATCH_MODE` is ignored on a pod that carries `ADHAR_BATCH_DISTRIBUTION`.** Only the
-  platform's run template sets that variable, so the pod is a run pod (`kubernetes` mode) whatever
-  a job's own `env` or an un-prefixed `envFrom` Secret says: `embedded` there would hand the pod to
-  Spring Boot's job runner, which starts every job on every pod.
-- **`OPENLINEAGE_URL`, `OPENLINEAGE_ENDPOINT`, `OPENLINEAGE_NAMESPACE`, `OPENLINEAGE_API_KEY`**: the
-  runner logs one INFO line at the start naming the variables that are set (never their values)
-  and ignores them. No lineage event is emitted, there is no `adhar.batch.lineage.events` meter, and
-  the run's outcome and exit code are unaffected.
+```java
+@Bean
+@AdharBatchJob(parameters = @JobParam(name = "businessDate", type = ParamType.DATE, source = ParamSource.SCHEDULE))
+Job scoreJob(JobRepository jobRepository, RemoteChunking chunking, ItemReader<Account> reader,
+             ItemProcessor<Account, Score> scorer, ItemWriter<Score> upsert) {
+    return new JobBuilder("scoreJob", jobRepository).start(chunking.<Account, Score>step("scoreStep")
+            .reader(reader).processor(scorer).writer(upsert).build()).build();
+}
+```
+
+Define the job the same way for every role. What `build()` returns depends on the pod:
+
+- **`chunked`, role `manager`** (or `indexed` at `JOB_COMPLETION_INDEX` 0): a chunk step that reads
+  and publishes each chunk. It holds at most `adhar.batch.chunking.throttle-limit` chunks in flight,
+  and the step fails when no reply arrives within `adhar.batch.chunking.timeout`. The step's write
+  count is the workers' count.
+- **`chunked`, role `worker`** (or `indexed` at any other index): the worker serves the step's
+  processor and writer until the run's execution completes. It never starts the job.
+- **Anything else** (role `single`, a local run, a test, the local profile, `mode: partitioned`):
+  Batch 6 **local chunking**. The step reads, and `adhar.batch.chunking.local-threads` threads (one
+  per CPU by default) process and write the chunks.
+
+The connection comes from the environment the platform mounts, and from nothing else:
+
+| Variable | From |
+|---|---|
+| `ADHAR_BATCH_CHUNKING_REQUESTS_<key>`, `ADHAR_BATCH_CHUNKING_REPLIES_<key>` | the request and reply `Queue` Secrets (`envFrom`). Keys keep their case: `host`, `port`, `vhost`, `queue`, `deadLetterQueue`, `username`; optionally `exchange`, `routingKey`. `passwordSecret`/`passwordKey` are pointers and are never read |
+| `ADHAR_BATCH_CHUNKING_PASSWORD` | the broker password |
+| `ADHAR_BATCH_CHUNKING_TIMEOUT` | `adhar.batch.chunking.timeout` (`<n>s`) |
+
+Both queues must be on one broker: one connection is built from the request keys. A chunk is
+published, persistent and with publisher confirms, to the default exchange with the queue's name as
+the routing key, or to `exchange` with `routingKey` when the Queue is bound to one. An unroutable
+chunk fails the manager's step rather than being lost. The kit never declares a queue; the
+platform's `Queue` XRs do. `deadLetterQueue` is required, so a Queue with `deadLetter.enabled: false`
+cannot carry a chunked run.
+
+**Failing closed.** A pod of a chunked run exits 2 before parameters are resolved or a step runs,
+and no pod runs the job as a single run, when:
+
+- a connection variable is missing or not a number, the reply queue is the request queue, or the
+  two queues name different brokers (`chunking-connection`; every problem is named, the password
+  never is);
+- the role is `single` (`unsupported`);
+- the job has no `RemoteChunking` step (`unsupported`);
+- the dependencies are missing (`unsupported`, naming them).
+
+A pod carrying `ADHAR_BATCH_DISTRIBUTION` is a run pod (`kubernetes` mode) whatever
+`ADHAR_BATCH_MODE` says. Only the platform's run template sets that variable, and `embedded` there
+would hand the pod to Spring Boot's job runner. The ops commands (`ADHAR_BATCH_COMMAND`) work on a
+chunked template.
+
+**Delivery guarantees.**
+
+- **Ack after commit.** A worker consumes one chunk at a time on a transacted channel. It processes
+  and writes the chunk in a database transaction. Its reply, any dead-letter copy and the
+  acknowledgement then commit together in one broker transaction, after the database commit. A
+  worker that dies before that point leaves the chunk unacknowledged, and the broker gives it to
+  another worker. A worker that dies after the database commit has written the chunk once already,
+  so **writers must be idempotent** (an upsert such as `PostgresUpsertItemWriterBuilder`, or staged
+  S3 parts).
+- **Poison chunks.** A chunk that fails is requeued once. If it fails again it goes to the
+  dead-letter queue with the header `x-adhar-batch-dead-letter-reason`, the manager is told, and the
+  step fails. A message that cannot be read, or that names a class outside the trusted packages,
+  goes straight to the dead-letter queue. So does a chunk the broker has delivered 5 times
+  (`x-delivery-count`, quorum queues only).
+- **Stale replies.** The manager counts only replies to the step execution running in its own pod,
+  and each chunk once. A reply from an earlier execution of the same job instance, a duplicate or
+  an unreadable reply is discarded and logged.
+- **Restarts** follow Spring Batch. The restarted manager reads on from the reader state the failed
+  execution committed. It does not wait for the failed execution's outstanding replies; those
+  replies are stale.
+
+Items are Java-serialized: they must be `Serializable`, and their classes must be in `java.*`,
+`org.springframework.batch.*`, `com.adhar.kit.batch.*`, the application's own packages or
+`adhar.batch.chunking.trusted-packages`. The processor and writer must be thread-safe. On a
+worker, the writer's `ItemStream` callbacks are not called: there is no step execution there.
+
+Two limitations:
+
+- On a classic queue (the platform's default), a chunk that kills the worker's JVM outright is
+  redelivered without limit. Classic queues keep no delivery count, so use a quorum queue for jobs
+  that can crash this way.
+- Chunked steps of one job run one after another, never in a split.
+
+## Lineage (OpenLineage)
+
+With `OPENLINEAGE_URL` set and `io.openlineage:openlineage-java` on the class path, every job
+execution sends OpenLineage run events through the client's HTTP transport. It sends `START`, then
+`COMPLETE`, `FAIL` (with the error) or `ABORT` (stopped or abandoned). The platform's
+`lineage.enabled` sets these variables:
+
+| Variable | Meaning |
+|---|---|
+| `OPENLINEAGE_URL` | The receiver; lineage is on when it is set |
+| `OPENLINEAGE_ENDPOINT` | The path under it (the client's default `/api/v1/lineage` when unset). A URL with a path keeps it |
+| `OPENLINEAGE_NAMESPACE` | The job's namespace (`default` when unset) |
+| `OPENLINEAGE_API_KEY` | Sent as `Authorization: Bearer <key>` |
+
+The job is named `<ADHAR_BATCH_NAME>.<job>` (`spring.application.name` stands in outside the
+platform). The START event and the end event share one run id per execution. Inputs and outputs
+come from the kit's own readers and writers:
+
+- `KeysetPagingItemReaderBuilder` over a table, and `PostgresUpsertItemWriterBuilder`, give
+  `postgresql://<host>:<port>/<db>.<schema>.<table>`.
+- `S3ItemReaderBuilder` and `S3ItemWriterBuilder` give `s3://<bucket>/<prefix>`.
+
+A reader or writer given only SQL (`JdbcItemReaderBuilder`, `JdbcItemWriterBuilder`, a keyset
+reader over a join) has no dataset.
+
+Lineage is advisory. The run's thread only puts an event on a bounded queue
+(`adhar.batch.lineage.queue-capacity`; when it is full, the oldest event is dropped). One daemon
+thread POSTs the events, each with `adhar.batch.lineage.request-timeout`. A receiver that is down,
+slow or answers 401 is logged and counted, and never changes the exit code. When the application
+stops, the queue gets `adhar.batch.lineage.flush-timeout` to drain and no more. Whatever is left is
+abandoned and counted. Every event is counted once in `adhar.batch.lineage.events{result}`, with
+`result` one of `sent`, `failed`, `dropped` or `unsent`. With the URL set but the client missing,
+one WARN says so and no event is sent.
 
 ## S3 and RustFS
 
@@ -412,7 +522,12 @@ build when the `BatchJob` manifest's parameters differ from `@AdharBatchJob`, it
 | `adhar.batch.partition.grid-size` | env `ADHAR_BATCH_PARTITION_GRIDSIZE` (4) | Partitions per run; the platform passes 4 × workers |
 | `adhar.batch.partition.poll-interval` | `5s` | How often the manager and idle workers read the repository |
 | `adhar.batch.partition.timeout` | env `ADHAR_BATCH_PARTITION_TIMEOUT` (none) | How long the manager waits for every partition; the platform passes the deadline less 5 minutes |
-| `adhar.batch.distribution` | env `ADHAR_BATCH_DISTRIBUTION` (`partitioned`) | `partitioned` \| `chunked` (not in this kit: exit 2 `unsupported-distribution`). Set, the variable also makes `adhar.batch.mode` ignored |
+| `adhar.batch.distribution` | env `ADHAR_BATCH_DISTRIBUTION` (`partitioned`) | `partitioned` \| `chunked` (remote chunking). Set, the variable also makes `adhar.batch.mode` ignored |
+| `adhar.batch.chunking.timeout` | env `ADHAR_BATCH_CHUNKING_TIMEOUT` (none: until the pod's deadline) | How long the manager waits for outstanding chunk replies |
+| `adhar.batch.chunking.throttle-limit` / `.poll-interval` | `6` / `5s` | Chunks in flight per manager; how often an idle worker looks for the end of the run |
+| `adhar.batch.chunking.local-threads` | one per CPU | Threads of local chunking (role `single`, the local profile) |
+| `adhar.batch.chunking.trusted-packages` | — | Packages chunk items may come from, besides `java`, Spring Batch, the kit and the application's own |
+| `adhar.batch.lineage.flush-timeout` / `.request-timeout` / `.queue-capacity` | `5s` / `5s` / `64` | Lineage: the most stopping waits for unsent events; one POST; events waiting |
 | `adhar.batch.scheduler.enabled` / `.time-zone` / `.misfire-threshold` / `.lock` | `false` / `UTC` / `10m` / `jdbc` | Embedded mode |
 | `adhar.batch.scheduler.lock-lease` / `.lock-renew-interval` / `.pool-size` / `.jobs.<job>` | `2m` / `30s` / `2` / — | Embedded mode |
 | `adhar.batch.scheduler.engine` | `simple` | `simple` \| `quartz` (needs `spring-boot-starter-quartz`) |

@@ -54,7 +54,7 @@ class BatchPartitionPropertiesTest {
     }
 
     @Test
-    @DisplayName("ADHAR_BATCH_DISTRIBUTION binds, and chunked is a name the kit knows (refused by the runner, not by binding)")
+    @DisplayName("ADHAR_BATCH_DISTRIBUTION binds, chunked included (remote chunking, KIT-4.1)")
     void distributionBinds() {
         BatchProperties properties = bind(Map.of("ADHAR_BATCH_DISTRIBUTION", "chunked",
                 "ADHAR_BATCH_PARTITION_TRANSPORT", "amqp"));

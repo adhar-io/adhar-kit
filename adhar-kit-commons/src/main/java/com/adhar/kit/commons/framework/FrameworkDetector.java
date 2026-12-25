@@ -2,21 +2,43 @@ package com.adhar.kit.commons.framework;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.util.function.Predicate;
+
 /**
- * Detects the runtime framework automatically via classpath scanning.
+ * Reports the framework the application is actually running on.
  *
- * <p>Supports all five Adhar Kit frameworks: Spring Boot, Quarkus, Micronaut,
- * Helidon, and Vert.x. Detection result is cached after first invocation.</p>
- *
- * <p>Detection order (first match wins):</p>
+ * <p>Class presence alone cannot answer that question: {@code adhar-kit-starter} puts Spring Boot
+ * on every consumer's classpath (kit modules depend on Spring Boot starters), and the Kubernetes
+ * client brings Vert.x along. A Quarkus service using the starter therefore contains
+ * {@code org.springframework.boot.SpringApplication} and {@code io.vertx.core.Vertx}, and a plain
+ * {@code main} contains both. Detection follows this rule instead, first match wins:</p>
  * <ol>
- *   <li>Spring Boot - {@code org.springframework.boot.SpringApplication}</li>
- *   <li>Quarkus - {@code io.quarkus.runtime.Quarkus}</li>
- *   <li>Micronaut - {@code io.micronaut.context.ApplicationContext}</li>
- *   <li>Helidon - {@code io.helidon.webserver.WebServer}</li>
- *   <li>Vert.x - {@code io.vertx.core.Vertx}</li>
- *   <li>OTHER - fallback when no framework detected</li>
+ *   <li><b>A running framework that declared itself.</b> The kit's integration point for each
+ *       runtime calls {@link #declare(Framework)} when that runtime actually invokes it: Spring
+ *       Boot when {@code SpringApplication} starts (a {@code SpringApplicationRunListener}
+ *       registered by this module) and when the kit's auto-configuration runs; Quarkus and
+ *       Helidon MP when their CDI container calls the starter's producer; Micronaut when its
+ *       context calls the starter's factory; Helidon SE and Vert.x through their bootstrap
+ *       helpers. A container framework replaces a Vert.x declaration (Vert.x runs inside Quarkus
+ *       and next to Spring); otherwise the first declaration stays.</li>
+ *   <li><b>A runtime the kit never brings transitively</b>, by class presence: Quarkus
+ *       ({@code io.quarkus.runtime.Quarkus}), then Micronaut
+ *       ({@code io.micronaut.context.ApplicationContext}), then Helidon
+ *       ({@code io.helidon.webserver.WebServer} or {@code io.helidon.microprofile.cdi.Main}).
+ *       Every kit module declares these frameworks {@code optional}, so their classes are there
+ *       only when the application chose the framework.</li>
+ *   <li><b>Vert.x</b> when the calling thread runs on a Vert.x context
+ *       ({@code Vertx.currentContext() != null}); the class alone is no evidence.</li>
+ *   <li>{@link Framework#OTHER}: plain Java. A Spring Boot class on the classpath does not make an
+ *       application a Spring Boot application until Spring Boot starts.</li>
  * </ol>
+ *
+ * <p>Only a declaration is final. Until one arrives the answer is re-evaluated on each call (the
+ * class lookups are cached, the Vert.x check is per thread), so a facade touched in a static
+ * initializer before the framework starts does not freeze a guess.</p>
  *
  * @author Adhar Platform Team
  * @since 1.0.0
@@ -24,25 +46,67 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public final class FrameworkDetector {
 
-    private static volatile Framework detectedFramework;
+    static final String QUARKUS_MARKER = "io.quarkus.runtime.Quarkus";
+    static final String MICRONAUT_MARKER = "io.micronaut.context.ApplicationContext";
+    static final String HELIDON_SE_MARKER = "io.helidon.webserver.WebServer";
+    static final String HELIDON_MP_MARKER = "io.helidon.microprofile.cdi.Main";
+    static final String VERTX_MARKER = "io.vertx.core.Vertx";
+
+    private static volatile Framework declared;
+    private static volatile Framework forced;
+    private static volatile Framework lastReported;
+    private static volatile ClasspathEvidence evidence;
 
     private FrameworkDetector() {}
 
     /**
-     * Detect the current framework. Result is cached after first detection.
+     * Returns the running framework, following the rule in the class documentation.
      *
-     * @return detected framework
+     * @return detected framework, never {@code null}
      */
     public static Framework detect() {
-        if (detectedFramework == null) {
-            synchronized (FrameworkDetector.class) {
-                if (detectedFramework == null) {
-                    detectedFramework = performDetection();
-                    log.info("Detected framework: {}", detectedFramework);
-                }
+        Framework result = forced;
+        if (result == null) {
+            result = declared;
+        }
+        if (result == null) {
+            result = evidence().infer();
+        }
+        if (result != lastReported) {
+            lastReported = result;
+            log.debug("Detected framework: {}", result);
+        }
+        return result;
+    }
+
+    /**
+     * Records that {@code framework} is running this application. Called by the kit's integration
+     * point for each runtime when that runtime invokes it; applications do not need to call it.
+     *
+     * <p>A container framework (Spring Boot, Quarkus, Micronaut, Helidon) replaces an earlier
+     * Vert.x declaration; any other earlier declaration stays.</p>
+     *
+     * @param framework the framework that is running; {@code null} and {@link Framework#OTHER}
+     *                  are ignored
+     */
+    public static void declare(Framework framework) {
+        if (framework == null || framework == Framework.OTHER) {
+            return;
+        }
+        synchronized (FrameworkDetector.class) {
+            Framework current = declared;
+            if (current == null || (current == Framework.VERTX && framework != Framework.VERTX)) {
+                declared = framework;
+                log.info("Adhar Kit running on {}", framework);
+            } else if (current != framework) {
+                log.debug("Ignoring {} declaration: {} already declared", framework, current);
             }
         }
-        return detectedFramework;
+    }
+
+    /** @return the declared framework, or {@code null} when no runtime has declared itself */
+    public static Framework declaredFramework() {
+        return declared;
     }
 
     /** @return true if running on Spring Boot */
@@ -70,49 +134,102 @@ public final class FrameworkDetector {
         return detect() == Framework.VERTX;
     }
 
-    private static Framework performDetection() {
-        // Spring Boot (most common in enterprise)
-        if (isClassPresent("org.springframework.boot.SpringApplication")) {
-            return Framework.SPRING_BOOT;
+    /**
+     * Clears declarations, forced values and cached class lookups. Test-only escape hatch: a
+     * production application never needs it.
+     */
+    public static void resetForTesting() {
+        synchronized (FrameworkDetector.class) {
+            declared = null;
+            forced = null;
+            lastReported = null;
+            evidence = null;
         }
-        // Quarkus
-        if (isClassPresent("io.quarkus.runtime.Quarkus")) {
-            return Framework.QUARKUS;
-        }
-        // Micronaut
-        if (isClassPresent("io.micronaut.context.ApplicationContext")) {
-            return Framework.MICRONAUT;
-        }
-        // Helidon (SE or MP)
-        if (isClassPresent("io.helidon.webserver.WebServer")
-                || isClassPresent("io.helidon.microprofile.cdi.Main")) {
-            return Framework.HELIDON;
-        }
-        // Vert.x
-        if (isClassPresent("io.vertx.core.Vertx")) {
-            return Framework.VERTX;
-        }
+    }
 
-        log.warn("No supported framework detected. Using standalone/fallback mode.");
-        return Framework.OTHER;
+    /** Force a specific framework, ahead of any declaration (for testing). */
+    static void forceFramework(Framework framework) {
+        forced = framework;
+    }
+
+    /** Re-evaluate the classpath with the given class-presence test (for testing). */
+    static void useClassPresence(Predicate<String> classPresent) {
+        evidence = new ClasspathEvidence(classPresent);
+    }
+
+    private static ClasspathEvidence evidence() {
+        ClasspathEvidence result = evidence;
+        if (result == null) {
+            synchronized (FrameworkDetector.class) {
+                result = evidence;
+                if (result == null) {
+                    result = new ClasspathEvidence(FrameworkDetector::isClassPresent);
+                    evidence = result;
+                }
+            }
+        }
+        return result;
     }
 
     private static boolean isClassPresent(String className) {
         try {
             Class.forName(className, false, FrameworkDetector.class.getClassLoader());
             return true;
-        } catch (ClassNotFoundException e) {
+        } catch (ClassNotFoundException | LinkageError e) {
             return false;
         }
     }
 
-    /** Reset detection (for testing). */
-    static void resetDetection() {
-        detectedFramework = null;
-    }
+    /** Class lookups done once; the Vert.x context check is made on every call. */
+    static final class ClasspathEvidence {
 
-    /** Force a specific framework (for testing). */
-    static void forceFramework(Framework framework) {
-        detectedFramework = framework;
+        private final boolean quarkus;
+        private final boolean micronaut;
+        private final boolean helidon;
+        private final MethodHandle vertxCurrentContext;
+
+        ClasspathEvidence(Predicate<String> classPresent) {
+            this.quarkus = classPresent.test(QUARKUS_MARKER);
+            this.micronaut = classPresent.test(MICRONAUT_MARKER);
+            this.helidon = classPresent.test(HELIDON_SE_MARKER) || classPresent.test(HELIDON_MP_MARKER);
+            this.vertxCurrentContext = classPresent.test(VERTX_MARKER) ? vertxCurrentContextHandle() : null;
+        }
+
+        Framework infer() {
+            if (quarkus) {
+                return Framework.QUARKUS;
+            }
+            if (micronaut) {
+                return Framework.MICRONAUT;
+            }
+            if (helidon) {
+                return Framework.HELIDON;
+            }
+            if (onVertxContext()) {
+                return Framework.VERTX;
+            }
+            return Framework.OTHER;
+        }
+
+        private boolean onVertxContext() {
+            if (vertxCurrentContext == null) {
+                return false;
+            }
+            try {
+                return vertxCurrentContext.invoke() != null;
+            } catch (Throwable e) {
+                return false;
+            }
+        }
+
+        private static MethodHandle vertxCurrentContextHandle() {
+            try {
+                Class<?> vertx = Class.forName(VERTX_MARKER, false, FrameworkDetector.class.getClassLoader());
+                Class<?> context = Class.forName("io.vertx.core.Context", false, vertx.getClassLoader());
+                return MethodHandles.publicLookup().findStatic(vertx, "currentContext", MethodType.methodType(context));
+            } catch (ReflectiveOperationException | LinkageError e) {
+                return null;
+            }
+        }
     }
 }

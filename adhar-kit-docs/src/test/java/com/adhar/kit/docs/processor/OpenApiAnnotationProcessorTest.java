@@ -1,5 +1,6 @@
 package com.adhar.kit.docs.processor;
 
+import com.adhar.kit.commons.framework.FrameworkDetector;
 import com.adhar.kit.docs.annotation.EnableOpenApiDocs;
 import io.swagger.v3.oas.models.OpenAPI;
 import org.junit.jupiter.api.Test;
@@ -44,9 +45,21 @@ class OpenApiAnnotationProcessorTest {
     }
 
     @Test
-    void detectFrameworkReturnsSpringBootOnThisClasspath() {
+    void springBootJarsAloneAreNotSpringBoot() {
+        FrameworkDetector.resetForTesting();
         assertThat(OpenApiAnnotationProcessor.detectFramework())
-                .isEqualTo(OpenApiAnnotationProcessor.Framework.SPRING_BOOT);
+                .isEqualTo(OpenApiAnnotationProcessor.Framework.UNKNOWN);
+    }
+
+    @Test
+    void detectFrameworkFollowsTheDeclaredFramework() {
+        try {
+            FrameworkDetector.declare(com.adhar.kit.commons.framework.Framework.SPRING_BOOT);
+            assertThat(OpenApiAnnotationProcessor.detectFramework())
+                    .isEqualTo(OpenApiAnnotationProcessor.Framework.SPRING_BOOT);
+        } finally {
+            FrameworkDetector.resetForTesting();
+        }
     }
 
     @Test

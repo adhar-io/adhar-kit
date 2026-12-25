@@ -4,6 +4,7 @@ import com.adhar.kit.batch.config.BatchProperties;
 import com.adhar.kit.batch.fault.DeadLetterReplayRegistry;
 import com.adhar.kit.batch.fault.DeadLetterSkipListener;
 import com.adhar.kit.batch.fault.FaultTolerance;
+import com.adhar.kit.batch.lineage.LineageDatasets;
 import com.adhar.kit.batch.listener.BatchListenerAttacher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.listener.SkipListener;
@@ -49,6 +50,7 @@ public final class AdharChunkStepBuilder<I, O> {
     private final DeadLetterReplayRegistry replays;
     private FaultTolerance faultTolerance = FaultTolerance.none();
     private ControlTotals controlTotals;
+    private ItemReader<? extends I> reader;
     private ItemProcessor<? super I, ? extends O> processor;
     private ItemWriter<? super O> writer;
 
@@ -69,6 +71,7 @@ public final class AdharChunkStepBuilder<I, O> {
      */
     public AdharChunkStepBuilder<I, O> reader(ItemReader<? extends I> reader) {
         delegate.reader(reader);
+        this.reader = reader;
         return this;
     }
 
@@ -212,6 +215,7 @@ public final class AdharChunkStepBuilder<I, O> {
         faultTolerance.applyTo(delegate, retryDefaults);
         ChunkOrientedStep<I, O> step = delegate.build();
         listeners.attach(step);
+        LineageDatasets.step(step, reader, processor, writer);
         if (controlTotals != null && controlTotals.checksAnything()) {
             // Registered last, so its afterStep runs first (Spring Batch calls them in reverse) and
             // the kit's own listeners already see the step FAILED when its totals do not balance.

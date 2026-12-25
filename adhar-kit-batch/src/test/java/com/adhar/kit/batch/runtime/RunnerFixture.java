@@ -103,9 +103,13 @@ abstract class RunnerFixture {
         API.stop();
     }
 
+    /** The chunked run's side of the runner; {@code null}, as without the chunking dependencies, unless a test sets it. */
+    ChunkConsumer chunks;
+
     @BeforeEach
     void resetFixture() throws Exception {
         API.resetAll();
+        chunks = null;
         RunnerJobs.FAILURE.set("");
         RunnerJobs.CHUNK_MILLIS.set(100);
         OpsJobs.reset();
@@ -173,7 +177,7 @@ abstract class RunnerFixture {
                 jobResolver, specs, new JobParametersResolver(), new RunContextResolver(env::get, lookup, properties),
                 recovery, lease,
                 stop, new TerminationSummaryWriter(terminationLog, new PrintStream(stdout, true, StandardCharsets.UTF_8)),
-                exitCodes, publisher, heartbeats, null, commands, housekeeping);
+                exitCodes, publisher, heartbeats, null, chunks, commands, housekeeping);
         AdharBatchRunner runner = new AdharBatchRunner(() -> with, properties, env::get, Clock.systemUTC(), sleeper);
         relay.delegate = new com.adhar.kit.batch.listener.BatchRunObserver() {
             @Override

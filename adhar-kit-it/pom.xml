@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.adhar.kit</groupId>
+        <artifactId>adhar-kit-parent</artifactId>
+        <version>0.1.0</version>
+        <relativePath>../adhar-kit-parent/pom.xml</relativePath>
+    </parent>
+    <artifactId>adhar-kit-it</artifactId>
+    <packaging>pom</packaging>
+    <name>adhar-kit-it</name>
+    <description>Runtime integration tests: adhar-kit-starter inside a real Quarkus, Micronaut,
+        Helidon SE, Helidon MP and Vert.x application and a plain Java main. Never published.</description>
+
+    <!--
+        Each child module is one application: the starter plus ONE runtime, the classpath a
+        service on that runtime actually has (the starter still brings Spring Boot jars along).
+        The tests start the runtime and check the same contract on each (FacadeContract in
+        adhar-kit-it-support): one facade instance, the right currentFramework(), metrics in the
+        container's registry, a span for traced(), a circuit that opens, health, logging, cache,
+        config and utilities.
+
+        Built by a plain `mvn verify` through the default-active `runtime-it` profile of the root
+        pom; `-Prelease` (and any other explicit profile) leaves it out, and nothing here is
+        deployed either way.
+    -->
+
+    <modules>
+        <module>support</module>
+        <module>plain</module>
+        <module>quarkus</module>
+        <module>micronaut</module>
+        <module>helidon-se</module>
+        <module>helidon-mp</module>
+        <module>vertx</module>
+    </modules>
+
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <skipPublishing>true</skipPublishing>
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+        <maven.source.skip>true</maven.source.skip>
+        <gpg.skip>true</gpg.skip>
+        <jacoco.skip>true</jacoco.skip>
+    </properties>
+</project>

@@ -1,0 +1,32 @@
+# What micronaut-openapi's processor writes for an application annotated
+# @OpenAPIDefinition(info = @Info(title = "orders-service", version = "1.4")) with one controller.
+openapi: 3.0.1
+info:
+  title: orders-service
+  version: "1.4"
+paths:
+  /orders/{id}:
+    get:
+      operationId: get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: get 200 response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+components:
+  schemas:
+    Order:
+      required:
+      - id
+      type: object
+      properties:
+        id:
+          type: string

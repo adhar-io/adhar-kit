@@ -4,8 +4,8 @@
 
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2+-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Quarkus](https://img.shields.io/badge/Quarkus-3.x-blue.svg)](https://quarkus.io/)
-[![Micronaut](https://img.shields.io/badge/Micronaut-4.x-blue.svg)](https://micronaut.io/)
+[![Quarkus](https://img.shields.io/badge/Quarkus-4.0+-blue.svg)](https://quarkus.io/)
+[![Micronaut](https://img.shields.io/badge/Micronaut-5.0+-blue.svg)](https://micronaut.io/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 **Version:** 0.1.0-SNAPSHOT  
@@ -657,8 +657,11 @@ boolean unstable = registry.isFlapping("database"); // N transitions within wind
 
 ### Universal Facade
 
-`HealthFacade.getInstance()` now works on every runtime: it uses a framework adapter when
-one is reachable and otherwise falls back to the registry-backed `RegistryHealthService`.
+`HealthFacade.getInstance()` works the same on every runtime: it is backed by the
+registry-backed `RegistryHealthService` (indicators you register, caching, history). Pass another
+implementation with `new HealthFacade(healthService)`. The former per-framework adapters
+(`health.quarkus`, `.micronaut`, `.helidon`, `.vertx`) were never compiled and are gone; the
+`QuarkusHealthIntegration` / `MicronautHealthIntegration` registry helpers remain.
 
 ### Spring Boot Auto-Configuration
 

@@ -36,7 +36,6 @@ import org.springframework.beans.BeansException;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.Ordered;
-import org.springframework.util.StringUtils;
 import org.springframework.util.function.SingletonSupplier;
 
 import java.math.BigDecimal;
@@ -69,13 +68,15 @@ import java.util.function.Supplier;
  * job     the job named by ADHAR_BATCH_JOB                   else exit 2 (unknown-job, incrementer)
  * ops     ADHAR_BATCH_COMMAND set: BatchCommandRunner runs THAT on ADHAR_BATCH_EXECUTION_ID instead of the
  *         job (a worker exits 0 skipped worker); no parameters are resolved
- *         adhar.batch.distribution=chunked (remote chunking, not in this kit), on every role: exit 2
- *         (unsupported-distribution); a reserved transport, or a worker without remote partitioning: exit 2
- *         (unsupported)
+ *         adhar.batch.distribution=chunked (remote chunking): a connection variable missing or contradictory
+ *         exit 2 (chunking-connection); no remote chunking on the classpath, role single, or a job without a
+ *         RemoteChunking step: exit 2 (unsupported). Never a single run instead
+ *         partitioned: a reserved transport, or a worker without remote partitioning: exit 2 (unsupported)
  * params  ADHAR_BATCH_PARAMS &gt; schedule &gt; defaults, validated  else exit 2 (parameters, business-date)
  * calendar adhar.batch.calendar (ADHAR_BATCH_CALENDAR) on a schedule, dependency or backfill run: a business
  *         date that is not a business day exits 0 skipped calendar; a missing or invalid file exit 2 calendar-file
- * worker  role worker (or indexed above 0): serve the identity's partitions (PartitionConsumer), start nothing
+ * worker  role worker (or indexed above 0): serve the identity's partitions (PartitionConsumer) or, chunked, its
+ *         chunks (ChunkConsumer); start nothing
  * last execution of the identity:
  *   none, FAILED, STOPPED  start (a restart when the instance exists); with a step still running, as STARTED
  *                          a restart whose job lost a step the identity ran: exit 2 definition-changed (RestartGuard)
@@ -117,13 +118,6 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
     /** The triggers a business calendar applies to (D5): a person's run, a restart or a smoke run is never skipped. */
     static final Set<RunTrigger> CALENDAR_TRIGGERS = Set.of(RunTrigger.SCHEDULE, RunTrigger.DEPENDENCY,
             RunTrigger.BACKFILL);
-
-    /**
-     * The OpenLineage client's variables the platform sets on a job with {@code lineage.enabled}
-     * (design 0025 D11). This kit emits no lineage: they are announced once and otherwise ignored.
-     */
-    static final List<String> LINEAGE_VARIABLES = List.of("OPENLINEAGE_URL", "OPENLINEAGE_ENDPOINT",
-            "OPENLINEAGE_NAMESPACE", "OPENLINEAGE_API_KEY");
 
     /** How often a run waiting for a terminating owner looks again. */
     static final Duration WAIT_POLL = Duration.ofSeconds(5);
@@ -167,7 +161,6 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
     public void run(ApplicationArguments args) {
         Instant start = clock.instant();
         with().stop().runStarted();
-        announceIgnoredLineage();
         RunOutcome outcome;
         Optional<LocalDate> businessDate = Optional.empty();
         try {
@@ -198,19 +191,6 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
         }
     }
 
-    /**
-     * Lineage emission is not in this kit (design 0025, deferred). A job whose BatchJob enables
-     * lineage still runs: the variables are named once, never their values (one is a token), and
-     * nothing else reads them.
-     */
-    private void announceIgnoredLineage() {
-        List<String> set = LINEAGE_VARIABLES.stream().filter(name -> StringUtils.hasText(env.apply(name))).toList();
-        if (!set.isEmpty()) {
-            log.info("{} set, but OpenLineage emission is not in this kit (design 0025, deferred): the run emits no "
-                    + "lineage events and is otherwise unaffected", String.join(", ", set));
-        }
-    }
-
     private RunOutcome execute(Attempt attempt) {
         if (ResourcelessRepositoryGuard.isResourceless(with().jobRepository())) {
             return RunOutcome.invalid(RunOutcome.RESOURCELESS_REPOSITORY, "The JobRepository is in memory: a "
@@ -238,7 +218,7 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
             }
             return with().commands().run(command, env.apply(EXECUTION_ID), job, context);
         }
-        RunOutcome unsupported = unsupported(context);
+        RunOutcome unsupported = unsupported(job, context);
         if (unsupported != null) {
             return unsupported;
         }
@@ -260,9 +240,11 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
             return holiday;
         }
         if (context.role() == BatchRole.WORKER) {
-            // A worker starts nothing: it serves the partitions the manager of the same identity
-            // hands out, and the manager's execution decides the run (design 0025 §5.10).
-            return with().partitions().consume(job, parameters, context, with().stop()::isStopping);
+            // A worker starts nothing: it serves the partitions (§5.10) or the chunks (§5.11) the
+            // manager of the same identity hands out, and the manager's execution decides the run.
+            return chunked()
+                    ? with().chunks().consume(job, parameters, context, with().stop()::isStopping)
+                    : with().partitions().consume(job, parameters, context, with().stop()::isStopping);
         }
         RunOutcome outcome = runIdentity(job, parameters, context);
         if (outcome.kind() == RunOutcome.Kind.COMPLETED && outcome.execution() != null && !with().stop().isStopping()) {
@@ -344,17 +326,16 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
                 null, instance.getId(), change.get().message());
     }
 
+    private boolean chunked() {
+        return properties.getDistribution() == BatchProperties.Distribution.CHUNKED;
+    }
+
     /**
      * @return the refusal of a run this kit cannot carry out, {@code null} when it can
      */
-    private RunOutcome unsupported(RunContext context) {
-        if (properties.getDistribution() == BatchProperties.Distribution.CHUNKED) {
-            // Before the role is looked at: a manager, a worker and an indexed pod all refuse, so no
-            // pod of a chunked run does the job's work alone.
-            return RunOutcome.invalid(RunOutcome.UNSUPPORTED_DISTRIBUTION, "adhar.batch.distribution=chunked "
-                    + "(ADHAR_BATCH_DISTRIBUTION, the BatchJob's mode: chunked) asks for remote chunking, which is "
-                    + "not in this kit (design 0025, deferred). Nothing ran: set the BatchJob's mode to partitioned "
-                    + "or single");
+    private RunOutcome unsupported(Job job, RunContext context) {
+        if (chunked()) {
+            return unsupportedChunking(job, context);
         }
         boolean partitioned = context.role() == BatchRole.MANAGER || context.role() == BatchRole.WORKER;
         BatchProperties.Partition.Transport transport = properties.getPartition().getTransport();
@@ -367,6 +348,41 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
             return RunOutcome.invalid(RunOutcome.UNSUPPORTED, "Role " + context.role().label() + " needs remote "
                     + "partitioning: add org.springframework.batch:spring-batch-integration and "
                     + "org.springframework.integration:spring-integration-jdbc to the application");
+        }
+        return null;
+    }
+
+    /**
+     * A chunked run (design 0025 §5.11) fails closed: a pod that cannot take its part exits 2 before
+     * parameters are resolved or a step runs, and no pod of the run does the job's work alone.
+     *
+     * @return the refusal, {@code null} when this pod can play its role
+     */
+    private RunOutcome unsupportedChunking(Job job, RunContext context) {
+        ChunkConsumer chunks = with().chunks();
+        if (chunks == null) {
+            return RunOutcome.invalid(RunOutcome.UNSUPPORTED, "adhar.batch.distribution=chunked (ADHAR_BATCH_DISTRIBUTION, "
+                    + "the BatchJob's mode: chunked) needs remote chunking: add "
+                    + "org.springframework.batch:spring-batch-integration and "
+                    + "org.springframework.integration:spring-integration-amqp to the application. Nothing ran");
+        }
+        if (context.role() != BatchRole.MANAGER && context.role() != BatchRole.WORKER) {
+            return RunOutcome.invalid(RunOutcome.UNSUPPORTED, "adhar.batch.distribution=chunked needs role manager, "
+                    + "worker or indexed (ADHAR_BATCH_ROLE), was " + context.role().label() + ": a chunked run is a "
+                    + "manager and its workers, and this pod will not run the job alone. Nothing ran");
+        }
+        List<String> problems = chunks.connectionProblems(context.role());
+        if (!problems.isEmpty()) {
+            return RunOutcome.invalid(RunOutcome.CHUNKING_CONNECTION, "This " + context.role().label() + " of a "
+                    + "chunked run cannot reach its queues: " + String.join("; ", problems) + ". The BatchJob's "
+                    + "chunking.requestQueue and chunking.replyQueue mount them; nothing ran, and no pod runs the "
+                    + "job alone");
+        }
+        if (!chunks.distributes(job, context.role())) {
+            return RunOutcome.invalid(RunOutcome.UNSUPPORTED, "Job [" + job.getName() + "] has no remote-chunking "
+                    + "step (RemoteChunking.step(...)), so a " + context.role().label() + " of a chunked run has "
+                    + "nothing to distribute. Nothing ran: build its chunk step with RemoteChunking, or set the "
+                    + "BatchJob's mode to single or partitioned");
         }
         return null;
     }
@@ -598,7 +614,9 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
 
     /**
      * What the runner works with(). {@code partitions} serves a worker's partitions; it is
-     * {@code null} when the application has no remote partitioning on its classpath.
+     * {@code null} when the application has no remote partitioning on its classpath. {@code chunks}
+     * checks and serves a chunked run's pods; {@code null} unless the run is chunked and the
+     * application has remote chunking on its classpath.
      * {@code commands} carries out an ops run; {@code housekeeping} is the D4 retention after a
      * COMPLETED run, {@code null} for none.
      */
@@ -608,7 +626,8 @@ public class AdharBatchRunner implements ApplicationRunner, BatchRunObserver, Or
                                 GracefulStopLifecycle stop, TerminationSummaryWriter summary,
                                 BatchExitCodeGenerator exitCodes, BatchRunEventPublisher events,
                                 ScheduledExecutorService heartbeats, PartitionConsumer partitions,
-                                BatchCommandRunner commands, RepositoryHousekeeping housekeeping) {
+                                ChunkConsumer chunks, BatchCommandRunner commands,
+                                RepositoryHousekeeping housekeeping) {
 
         /**
          * @return a single daemon thread for lease heartbeats

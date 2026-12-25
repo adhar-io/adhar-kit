@@ -91,6 +91,23 @@
 
     <profiles>
         <!-- ============================================================= -->
+        <!-- Runtime integration tests (adhar-kit-it)                       -->
+        <!-- ============================================================= -->
+        <!-- The starter inside real Quarkus, Micronaut, Helidon SE/MP and
+             Vert.x applications and a plain main. Active by default, so a
+             plain `mvn verify` (CI) runs them; activeByDefault turns off
+             as soon as another profile is named, so `-Prelease` never puts
+             these test-only modules into a deployment. -->
+        <profile>
+            <id>runtime-it</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <modules>
+                <module>adhar-kit-it</module>
+            </modules>
+        </profile>
+        <!-- ============================================================= -->
         <!-- Release Profile - Source JARs, JavaDoc JARs, GPG Signing      -->
         <!-- Activated via: mvn deploy -Prelease                           -->
         <!-- ============================================================= -->

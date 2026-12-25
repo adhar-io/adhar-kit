@@ -5,8 +5,6 @@ import com.adhar.kit.batch.event.BatchRunEvent;
 import com.adhar.kit.batch.support.DebugLogCapture;
 import com.adhar.kit.batch.support.RunnerJobs;
 import com.adhar.kit.batch.support.TestJobs;
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -199,21 +197,22 @@ class AdharBatchRunnerTest extends RunnerFixture {
     }
 
     @Test
-    @DisplayName("a reserved distribution or partition transport is refused before anything runs, exit 2 unsupported")
+    @DisplayName("a chunked run without the chunking dependencies, or a reserved partition transport, is refused "
+            + "before anything runs, exit 2 unsupported")
     void reservedValuesAreRefused() {
         // A date no other test uses: the single run at the end completes this identity.
         manual(RunnerJobs.REPORT_JOB, "{\"businessDate\":\"2026-09-17\"}");
         properties.setDistribution(com.adhar.kit.batch.config.BatchProperties.Distribution.CHUNKED);
+        properties.setRole(BatchRole.MANAGER);
         RunOutcome chunked = run();
         assertThat(chunked.exitCode()).isEqualTo(2);
-        assertThat(chunked.reason()).isEqualTo("unsupported-distribution");
-        assertThat(chunked.message()).contains("adhar.batch.distribution=chunked", "remote chunking",
-                "not in this kit (design 0025, deferred)");
+        assertThat(chunked.reason()).isEqualTo(RunOutcome.UNSUPPORTED);
+        assertThat(chunked.message()).as("names what to add").contains("adhar.batch.distribution=chunked",
+                "spring-batch-integration", "spring-integration-amqp", "Nothing ran");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SLOT_RUNS", Integer.class)).isZero();
 
         properties.setDistribution(com.adhar.kit.batch.config.BatchProperties.Distribution.PARTITIONED);
         properties.getPartition().setTransport(com.adhar.kit.batch.config.BatchProperties.Partition.Transport.KAFKA);
-        properties.setRole(BatchRole.MANAGER);
         RunOutcome kafka = run();
         assertThat(kafka.exitCode()).isEqualTo(2);
         assertThat(kafka.reason()).isEqualTo(RunOutcome.UNSUPPORTED);
@@ -224,45 +223,96 @@ class AdharBatchRunnerTest extends RunnerFixture {
         assertThat(run().exitCode()).isZero();
     }
 
-    @Test
-    @DisplayName("a chunked run is refused on EVERY pod, exit 2 unsupported-distribution: manager, worker and indexed "
-            + "pods alike, and none runs the job as a single run")
-    void chunkedIsRefusedInEveryRole() throws Exception {
-        properties.setDistribution(BatchProperties.Distribution.CHUNKED);
-        record Pod(BatchRole role, String index) { }
-        for (Pod pod : List.of(new Pod(BatchRole.SINGLE, null), new Pod(BatchRole.MANAGER, null),
-                new Pod(BatchRole.WORKER, null), new Pod(BatchRole.INDEXED, "0"), new Pod(BatchRole.INDEXED, "3"))) {
-            manual(RunnerJobs.REPORT_JOB, "{\"businessDate\":\"2026-09-18\"}");
-            env.remove("JOB_COMPLETION_INDEX");
-            if (pod.index() != null) {
-                env.put("JOB_COMPLETION_INDEX", pod.index());
-            }
-            properties.setRole(pod.role());
+    /** A chunked run's side of the runner whose answers a test sets, and which records what it was asked. */
+    static final class FakeChunks implements ChunkConsumer {
 
-            RunOutcome outcome = run();
+        final List<String> problems = new java.util.ArrayList<>();
+        boolean distributes = true;
+        final List<BatchRole> consumed = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-            assertThat(outcome.kind()).as("%s", pod).isEqualTo(RunOutcome.Kind.INVALID);
-            assertThat(outcome.exitCode()).as("%s", pod).isEqualTo(2);
-            assertThat(outcome.reason()).as("%s", pod).isEqualTo("unsupported-distribution");
-            assertThat(outcome.execution()).as("%s", pod).isNull();
-            JsonNode summary = summaryJson();
-            assertThat(summary.get("outcome").asText()).as("%s", pod).isEqualTo("invalid");
-            assertThat(summary.get("reason").asText()).as("%s", pod).isEqualTo("unsupported-distribution");
+        @Override
+        public List<String> connectionProblems(BatchRole role) {
+            return problems;
         }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SLOT_RUNS", Integer.class)).as("no step ran").isZero();
-        assertThat(jobRepository.getJobInstances(RunnerJobs.REPORT_JOB, 0, 10)).as("nothing was started").isEmpty();
+
+        @Override
+        public boolean distributes(org.springframework.batch.core.job.Job job, BatchRole role) {
+            return distributes;
+        }
+
+        @Override
+        public RunOutcome consume(org.springframework.batch.core.job.Job job,
+                                  org.springframework.batch.core.job.parameters.JobParameters parameters,
+                                  RunContext context, java.util.function.BooleanSupplier stopping) {
+            consumed.add(context.role());
+            return new RunOutcome(RunOutcome.Kind.COMPLETED, null, 0, null, null, "served");
+        }
     }
 
     @Test
-    @DisplayName("OPENLINEAGE_* set: one INFO line names the variables, never their values, and the run is unaffected")
-    void lineageVariablesAreAnnouncedAndIgnored() {
-        manual(RunnerJobs.REPORT_JOB, "{\"businessDate\":\"2026-09-19\"}");
-        try (DebugLogCapture log = new DebugLogCapture(AdharBatchRunner.class)) {
-            assertThat(run().exitCode()).isZero();
-            assertThat(log.events()).as("nothing to say without the variables")
-                    .noneMatch(event -> event.getFormattedMessage().contains("OpenLineage"));
+    @DisplayName("a chunked run fails CLOSED on every pod that cannot take its part: missing connection variables "
+            + "exit 2 chunking-connection in every role, a single pod and a job without a RemoteChunking step exit 2 "
+            + "unsupported, and none runs the job as a single run")
+    void chunkedFailsClosedInEveryRole() throws Exception {
+        properties.setDistribution(BatchProperties.Distribution.CHUNKED);
+        FakeChunks fake = new FakeChunks();
+        chunks = fake;
+        record Pod(BatchRole role, String index) { }
+        List<Pod> pods = List.of(new Pod(BatchRole.MANAGER, null), new Pod(BatchRole.WORKER, null),
+                new Pod(BatchRole.INDEXED, "0"), new Pod(BatchRole.INDEXED, "3"));
+
+        fake.problems.add("ADHAR_BATCH_CHUNKING_REQUESTS_host is not set");
+        for (Pod pod : pods) {
+            RunOutcome outcome = runAs(pod.role(), pod.index());
+
+            assertThat(outcome.kind()).as("%s", pod).isEqualTo(RunOutcome.Kind.INVALID);
+            assertThat(outcome.exitCode()).as("%s", pod).isEqualTo(2);
+            assertThat(outcome.reason()).as("%s", pod).isEqualTo(RunOutcome.CHUNKING_CONNECTION);
+            assertThat(outcome.message()).as("%s", pod).contains("ADHAR_BATCH_CHUNKING_REQUESTS_host is not set",
+                    "no pod runs the job alone");
+            assertThat(outcome.execution()).as("%s", pod).isNull();
+            JsonNode summary = summaryJson();
+            assertThat(summary.get("outcome").asText()).as("%s", pod).isEqualTo("invalid");
+            assertThat(summary.get("reason").asText()).as("%s", pod).isEqualTo("chunking-connection");
         }
 
+        fake.problems.clear();
+        RunOutcome single = runAs(BatchRole.SINGLE, null);
+        assertThat(single.reason()).isEqualTo(RunOutcome.UNSUPPORTED);
+        assertThat(single.message()).contains("needs role manager, worker or indexed", "will not run the job alone");
+
+        fake.distributes = false;
+        RunOutcome plain = runAs(BatchRole.MANAGER, null);
+        assertThat(plain.reason()).isEqualTo(RunOutcome.UNSUPPORTED);
+        assertThat(plain.message()).contains("has no remote-chunking step", "RemoteChunking.step(...)");
+        RunOutcome plainWorker = runAs(BatchRole.INDEXED, "2");
+        assertThat(plainWorker.reason()).isEqualTo(RunOutcome.UNSUPPORTED);
+
+        assertThat(fake.consumed).as("no worker served").isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SLOT_RUNS", Integer.class)).as("no step ran").isZero();
+        assertThat(jobRepository.getJobInstances(RunnerJobs.REPORT_JOB, 0, 10)).as("nothing was started").isEmpty();
+
+        // With a usable connection and a remote-chunking step, a worker (indexed at any index but 0) serves chunks.
+        fake.distributes = true;
+        RunOutcome worker = runAs(BatchRole.INDEXED, "3");
+        assertThat(worker.exitCode()).isZero();
+        assertThat(fake.consumed).containsExactly(BatchRole.WORKER);
+    }
+
+    private RunOutcome runAs(BatchRole role, String index) {
+        manual(RunnerJobs.REPORT_JOB, "{\"businessDate\":\"2026-09-18\"}");
+        env.remove("JOB_COMPLETION_INDEX");
+        if (index != null) {
+            env.put("JOB_COMPLETION_INDEX", index);
+        }
+        properties.setRole(role);
+        return run();
+    }
+
+    @Test
+    @DisplayName("OPENLINEAGE_* set: the runner itself neither logs nor acts on them (lineage is an observer of its "
+            + "own), and the run is unaffected")
+    void runnerLeavesLineageToItsObserver() {
         manual(RunnerJobs.REPORT_JOB, "{\"businessDate\":\"2026-09-20\"}");
         env.putAll(Map.of("OPENLINEAGE_URL", "http://openmetadata.example:8585", "OPENLINEAGE_ENDPOINT", " ",
                 "OPENLINEAGE_API_KEY", "bot-token-value"));
@@ -271,15 +321,8 @@ class AdharBatchRunnerTest extends RunnerFixture {
 
             assertThat(outcome.exitCode()).as("lineage never fails a run").isZero();
             assertThat(outcome.kind()).isEqualTo(RunOutcome.Kind.COMPLETED);
-            List<ILoggingEvent> lines = log.events().stream()
-                    .filter(event -> event.getFormattedMessage().contains("OpenLineage")).toList();
-            assertThat(lines).as("once per run").hasSize(1);
-            assertThat(lines.get(0).getLevel()).isEqualTo(Level.INFO);
-            assertThat(lines.get(0).getFormattedMessage())
-                    .startsWith("OPENLINEAGE_URL, OPENLINEAGE_API_KEY set, but OpenLineage emission is not in this kit")
-                    .contains("design 0025, deferred")
-                    .doesNotContain("OPENLINEAGE_ENDPOINT", "OPENLINEAGE_NAMESPACE", "bot-token-value", "openmetadata.example");
-            assertThat(log.events().indexOf(lines.get(0))).as("at the start, before anything else is logged").isZero();
+            assertThat(log.events()).noneMatch(event -> event.getFormattedMessage().contains("OPENLINEAGE")
+                    || event.getFormattedMessage().contains("bot-token-value"));
         }
     }
 

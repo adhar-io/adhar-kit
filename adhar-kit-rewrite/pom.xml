@@ -20,6 +20,8 @@
         <rewrite-migrate-java.version>3.42.1</rewrite-migrate-java.version>
         <rewrite-testing.version>3.44.0</rewrite-testing.version>
         <rewrite-maven-plugin.version>6.46.1</rewrite-maven-plugin.version>
+        <!-- The gizmo line on Jandex 3 (io.smallrye:jandex); see the dependency below. -->
+        <gizmo.version>1.10.1</gizmo.version>
     </properties>
 
     <dependencies>
@@ -28,6 +30,20 @@
             <groupId>org.openrewrite</groupId>
             <artifactId>rewrite-core</artifactId>
             <version>${openrewrite.version}</version>
+        </dependency>
+        <!-- rewrite-core asks for gizmo 1.0.11.Final (its TreeVisitorAdapter generates classes
+             with it), which brings org.jboss:jandex 2.4.2. That jar holds the same org.jboss.jandex
+             packages as Jandex 3 (io.smallrye:jandex) under another coordinate, so both end up on
+             the classpath of every adhar-kit-starter application and the old classes win: Helidon
+             MP's Weld then fails at startup (NoSuchMethodError ClassInfo.annotationsMap()), and so
+             does anything else that indexes with Jandex 3 (Quarkus, Hibernate). Declared here,
+             gizmo resolves at this version for consumers too; 1.10.1 is the version quarkus-bom
+             manages and the one the starter's own tests already run rewrite against. -->
+        <dependency>
+            <groupId>io.quarkus.gizmo</groupId>
+            <artifactId>gizmo</artifactId>
+            <version>${gizmo.version}</version>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>org.openrewrite</groupId>

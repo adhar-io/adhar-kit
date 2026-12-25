@@ -63,11 +63,21 @@ import java.util.function.Supplier;
  *
  * <h3>Module toggles</h3>
  * <p>Every sub-facade accessor is gated by an {@link AdharModuleAccess}. When
- * a module is disabled (e.g. {@code adhar.kit.modules.ai.enabled=false} on
- * Spring Boot), the corresponding sub-facade is never constructed and its
- * accessor throws {@link IllegalStateException} instead of returning a live
- * instance. All facades - including the previously "eager" core set - are
- * now lazily constructed on first access.</p>
+ * a module is disabled ({@code adhar.kit.modules.ai=false}: Spring Boot
+ * properties on Spring Boot; system properties, {@code ADHAR_KIT_MODULES_AI}
+ * or MicroProfile Config elsewhere), the corresponding sub-facade is never
+ * constructed and its accessor throws {@link IllegalStateException} instead of
+ * returning a live instance. All facades are constructed lazily on first
+ * access.</p>
+ *
+ * <h3>Runtimes</h3>
+ * <p>Metrics (Micrometer), tracing (OpenTelemetry), resilience (Resilience4j)
+ * and health need no framework, so they work on every runtime. A container
+ * adapter that finds a {@code MeterRegistry}, {@code OpenTelemetry} or
+ * {@code CircuitBreakerRegistry} bean binds the facade to it
+ * ({@link AdharFacadeBindings}); {@link #currentFramework()} reports the
+ * framework that actually started the application (see
+ * {@code FrameworkDetector}).</p>
  *
  * @author Tapas Jena
  * @since 0.1.0
@@ -152,11 +162,13 @@ public class AdharFacade {
     }
 
     /**
-     * Returns the process-wide singleton, creating it - with every module
-     * enabled - on first call if necessary.
+     * Returns the process-wide singleton, creating it on first call with the module switches
+     * {@link AdharModuleAccess#fromConfiguration()} reads (system properties, environment
+     * variables, MicroProfile Config). Every runtime adapter returns this same instance.
      */
     public static AdharFacade getInstance() {
-        return getInstance(AdharModuleAccess.ALL_ENABLED);
+        AdharFacade result = instance;
+        return result != null ? result : getInstance(AdharModuleAccess.fromConfiguration());
     }
 
     /**

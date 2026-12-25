@@ -69,6 +69,24 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Remote chunking (optional, design 0025 §5.11, KIT-4.1): a chunked job
+             (ADHAR_BATCH_DISTRIBUTION=chunked) sends its chunks to worker pods through two
+             RabbitMQ queues. Spring Batch Integration (above) carries the chunk protocol, Spring
+             Integration AMQP brings spring-rabbit, the broker client the kit's adapters use. -->
+        <dependency>
+            <groupId>org.springframework.integration</groupId>
+            <artifactId>spring-integration-amqp</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- Lineage (optional, design 0025 §5.11, KIT-4.2): OpenLineage run events through the
+             client's HTTP transport, when the platform sets OPENLINEAGE_URL. Version in adhar-kit-bom. -->
+        <dependency>
+            <groupId>io.openlineage</groupId>
+            <artifactId>openlineage-java</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <!-- In-service scheduling on Quartz (optional, design 0025 §5.20, D24): the engine
              `quartz` of BatchScheduler, a clustered JDBC job store in the batch schema. A service
              that sets adhar.batch.scheduler.engine=quartz adds the starter; Boot 4.2 manages
@@ -178,6 +196,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- KIT-4.1: remote chunking against a real broker, the platform's RabbitMQ 4. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-rabbitmq</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- A0.2: a web service context must get none of the kit's batch beans. -->

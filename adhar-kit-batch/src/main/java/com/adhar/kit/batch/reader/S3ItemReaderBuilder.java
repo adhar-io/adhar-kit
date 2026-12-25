@@ -1,5 +1,7 @@
 package com.adhar.kit.batch.reader;
 
+import com.adhar.kit.batch.lineage.LineageDataset;
+import com.adhar.kit.batch.lineage.LineageDatasets;
 import org.springframework.batch.infrastructure.item.file.FlatFileItemReader;
 import org.springframework.batch.infrastructure.item.file.LineMapper;
 import org.springframework.batch.infrastructure.item.file.ResourceAwareItemReaderItemStream;
@@ -200,7 +202,7 @@ public final class S3ItemReaderBuilder<T> {
         S3ObjectsItemReader<T> reader = new S3ObjectsItemReader<>(objects, client, bucket, listing);
         reader.setName(name);
         reader.setStrict(strict);
-        return reader;
+        return LineageDatasets.input(reader, LineageDataset.s3(bucket, key != null ? key : prefix));
     }
 
     private List<ObjectRef> head() {

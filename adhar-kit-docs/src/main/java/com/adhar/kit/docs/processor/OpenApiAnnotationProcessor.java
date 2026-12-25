@@ -11,12 +11,8 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>Processes the annotation and creates OpenAPI configuration automatically.</p>
  *
- * <p><b>Framework Detection:</b></p>
- * <ul>
- *   <li>Spring Boot - Detects @SpringBootApplication</li>
- *   <li>Quarkus - Detects @ApplicationPath</li>
- *   <li>Micronaut - Detects Micronaut context</li>
- * </ul>
+ * <p><b>Framework detection</b>: {@link #detectFramework()} defers to adhar-kit-commons'
+ * {@code FrameworkDetector}.</p>
  *
  * <p><b>Usage:</b></p>
  * <pre>{@code
@@ -108,36 +104,38 @@ public class OpenApiAnnotationProcessor {
     }
 
     /**
-     * Detects the framework being used.
+     * The framework running the application, as {@code FrameworkDetector} (adhar-kit-commons)
+     * reports it: Spring Boot only when a SpringApplication started, since this module puts Spring
+     * Boot jars on every classpath through springdoc. Without adhar-kit-commons, Quarkus or
+     * Micronaut on the classpath, else {@code UNKNOWN}.
      *
-     * @return framework name (SPRING_BOOT, QUARKUS, MICRONAUT, or UNKNOWN)
+     * @return SPRING_BOOT, QUARKUS, MICRONAUT, or UNKNOWN (any other runtime included)
      */
     public static Framework detectFramework() {
         try {
-            // Check for Spring Boot
-            Class.forName("org.springframework.boot.SpringApplication");
-            return Framework.SPRING_BOOT;
-        } catch (ClassNotFoundException e) {
-            // Not Spring Boot
+            Class.forName("com.adhar.kit.commons.framework.FrameworkDetector", false,
+                    OpenApiAnnotationProcessor.class.getClassLoader());
+            return switch (com.adhar.kit.commons.framework.FrameworkDetector.detect()) {
+                case SPRING_BOOT -> Framework.SPRING_BOOT;
+                case QUARKUS -> Framework.QUARKUS;
+                case MICRONAUT -> Framework.MICRONAUT;
+                default -> Framework.UNKNOWN;
+            };
+        } catch (ClassNotFoundException | LinkageError e) {
+            if (isPresent("io.quarkus.runtime.Quarkus")) {
+                return Framework.QUARKUS;
+            }
+            return isPresent("io.micronaut.runtime.Micronaut") ? Framework.MICRONAUT : Framework.UNKNOWN;
         }
+    }
 
+    private static boolean isPresent(String className) {
         try {
-            // Check for Quarkus
-            Class.forName("io.quarkus.runtime.Quarkus");
-            return Framework.QUARKUS;
-        } catch (ClassNotFoundException e) {
-            // Not Quarkus
+            Class.forName(className, false, OpenApiAnnotationProcessor.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
         }
-
-        try {
-            // Check for Micronaut
-            Class.forName("io.micronaut.runtime.Micronaut");
-            return Framework.MICRONAUT;
-        } catch (ClassNotFoundException e) {
-            // Not Micronaut
-        }
-
-        return Framework.UNKNOWN;
     }
 
     /**

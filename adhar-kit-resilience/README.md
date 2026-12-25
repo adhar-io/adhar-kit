@@ -5,7 +5,7 @@
 [![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.java.net/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Quarkus](https://img.shields.io/badge/Quarkus-4.0+-blue.svg)](https://quarkus.io/)
-[![Micronaut](https://img.shields.io/badge/Micronaut-4.8+-blue.svg)](https://micronaut.io/)
+[![Micronaut](https://img.shields.io/badge/Micronaut-5.0+-blue.svg)](https://micronaut.io/)
 [![Resilience4j](https://img.shields.io/badge/Resilience4j-2.x-blue.svg)](https://resilience4j.readme.io/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -201,6 +201,16 @@ adhar.resilience.rate-limiter.search.limit-refresh-period=60s
 # Metrics
 adhar.resilience.metrics.enabled=true
 ```
+
+## Outside Spring Boot
+
+`CircuitBreakerFacade.getInstance()` runs Resilience4j directly
+(`Resilience4jCircuitBreakerService` over `CircuitBreakerRegistry.ofDefaults()`), on every runtime;
+pass your registry with `new CircuitBreakerFacade(registry)`, and through adhar-kit-starter a
+`CircuitBreakerRegistry` bean in the CDI or Micronaut container is used. Failures answered by a
+fallback count towards opening the circuit, and an open circuit goes straight to the fallback.
+The annotations (`@CircuitBreaker`, `@Retry`, `@RateLimit`, `@Bulkhead`, `@TimeLimiter`; applied by a Spring aspect) and the actuator endpoint are Spring Boot
+only. The former per-framework adapters were never compiled and are gone.
 
 ## Advanced Usage
 

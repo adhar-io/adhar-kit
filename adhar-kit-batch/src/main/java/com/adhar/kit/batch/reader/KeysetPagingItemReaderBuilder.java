@@ -1,6 +1,8 @@
 package com.adhar.kit.batch.reader;
 
 import com.adhar.kit.batch.BatchFacade;
+import com.adhar.kit.batch.lineage.LineageDataset;
+import com.adhar.kit.batch.lineage.LineageDatasets;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.database.JdbcPagingItemReader;
 import org.springframework.batch.infrastructure.item.database.Order;
@@ -206,6 +208,9 @@ public final class KeysetPagingItemReaderBuilder<T> {
         reader.setParameterValues(new HashMap<>(parameters));
         reader.setPageSize(pageSize != null ? pageSize : BatchFacade.getInstance().getDefaultPageSize());
         reader.setSaveState(true);
+        if (TABLE.matcher(from.trim()).matches()) {
+            LineageDatasets.input(reader, LineageDataset.jdbc(dataSource, from.trim()));
+        }
         return reader;
     }
 

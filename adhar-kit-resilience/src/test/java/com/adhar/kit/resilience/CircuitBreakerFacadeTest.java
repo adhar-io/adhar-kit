@@ -1,95 +1,77 @@
 package com.adhar.kit.resilience;
 
-import com.adhar.kit.commons.framework.Framework;
-import com.adhar.kit.commons.framework.FrameworkTestSupport;
-import org.junit.jupiter.api.AfterEach;
+import com.adhar.kit.resilience.api.CircuitBreakerService;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Pure unit tests for {@link CircuitBreakerFacade}.
- *
- * <p>The framework-specific adapter classes (quarkus/micronaut/helidon/vertx) are excluded
- * from compilation in this module, so {@code createAdapterByReflection} can never resolve
- * them here. These tests therefore document the facade's framework-resolution behaviour:
- * Spring Boot demands injection, unknown frameworks fail fast, and every reflective adapter
- * branch surfaces a clear {@link IllegalStateException}.</p>
+ * Unit tests for {@link CircuitBreakerFacade}: the facade needs no framework, it runs on
+ * Resilience4j wherever it is created.
  */
 @DisplayName("CircuitBreakerFacade Tests")
 class CircuitBreakerFacadeTest {
 
-    @AfterEach
-    void tearDown() {
-        FrameworkTestSupport.reset();
-    }
-
-    private static CircuitBreakerFacade newFacade() throws Exception {
-        Constructor<CircuitBreakerFacade> ctor = CircuitBreakerFacade.class.getDeclaredConstructor();
-        ctor.setAccessible(true);
-        return ctor.newInstance();
-    }
-
-    @Test
-    @DisplayName("getInstance fails on Spring Boot: the adapter must be injected, not created")
-    void getInstanceRejectsSpringBoot() {
-        FrameworkTestSupport.reset(); // real classpath detection -> SPRING_BOOT
-        assertThatThrownBy(CircuitBreakerFacade::getInstance)
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("SpringCircuitBreakerAdapter");
+    private static CircuitBreakerRegistry smallWindow() {
+        return CircuitBreakerRegistry.of(CircuitBreakerConfig.custom()
+                .slidingWindowSize(4)
+                .minimumNumberOfCalls(4)
+                .failureRateThreshold(50)
+                .waitDurationInOpenState(Duration.ofMinutes(1))
+                .build());
     }
 
     @Test
-    @DisplayName("Spring Boot delegate creation is rejected via the private constructor too")
-    void springBootConstructorRejected() {
-        FrameworkTestSupport.force(Framework.SPRING_BOOT);
-        assertThatThrownBy(CircuitBreakerFacadeTest::newFacade)
-                .isInstanceOf(InvocationTargetException.class)
-                .cause()
-                .isInstanceOf(UnsupportedOperationException.class);
+    @DisplayName("getInstance works without any framework and returns one instance")
+    void getInstanceIsASingletonThatWorks() {
+        CircuitBreakerFacade facade = CircuitBreakerFacade.getInstance();
+        assertThat(facade).isSameAs(CircuitBreakerFacade.getInstance());
+        assertThat(facade.execute("getInstance-" + System.nanoTime(), () -> "ok")).isEqualTo("ok");
     }
 
     @Test
-    @DisplayName("unsupported framework (OTHER) fails fast when building the delegate")
-    void unsupportedFrameworkFailsFast() {
-        FrameworkTestSupport.force(Framework.OTHER);
-        assertThatThrownBy(CircuitBreakerFacadeTest::newFacade)
-                .isInstanceOf(InvocationTargetException.class)
-                .cause()
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Unsupported framework");
-    }
+    @DisplayName("repeated failures open the circuit, which then rejects calls without running them")
+    void failuresOpenTheCircuit() {
+        CircuitBreakerFacade facade = new CircuitBreakerFacade(smallWindow());
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> facade.execute("payments", () -> {
+                throw new IllegalStateException("down");
+            })).isInstanceOf(IllegalStateException.class);
+        }
+        assertThat(facade.getState("payments")).isEqualTo(CircuitBreakerService.State.OPEN);
 
-    @ParameterizedTest
-    @EnumSource(value = Framework.class, names = {"QUARKUS", "MICRONAUT", "HELIDON", "VERTX"})
-    @DisplayName("each reflective adapter branch reports a missing adapter class")
-    void reflectiveAdapterBranchesReportMissingClass(Framework framework) {
-        FrameworkTestSupport.force(framework);
-        assertThatThrownBy(CircuitBreakerFacadeTest::newFacade)
-                .isInstanceOf(InvocationTargetException.class)
-                .cause()
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Failed to create adapter")
-                .hasMessageContaining("on the classpath");
+        AtomicInteger calls = new AtomicInteger();
+        assertThatThrownBy(() -> facade.execute("payments", calls::incrementAndGet))
+                .isInstanceOf(CallNotPermittedException.class);
+        assertThat(calls).hasValue(0);
+        assertThat(facade.getMetrics("payments").getNumberOfNotPermittedCalls()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("getInstance returns the same cached singleton instance")
-    void getInstanceIsIdempotent() {
-        // Spring Boot path always throws, so the singleton is never cached; verify the
-        // detection wiring stays consistent across repeated calls.
-        FrameworkTestSupport.reset();
-        Throwable first = org.junit.jupiter.api.Assertions.assertThrows(
-                RuntimeException.class, CircuitBreakerFacade::getInstance);
-        Throwable second = org.junit.jupiter.api.Assertions.assertThrows(
-                RuntimeException.class, CircuitBreakerFacade::getInstance);
-        assertThat(first).isInstanceOf(second.getClass());
+    @DisplayName("failures answered by a fallback still count towards opening the circuit")
+    void fallbackFailuresStillOpenTheCircuit() {
+        CircuitBreakerFacade facade = new CircuitBreakerFacade(smallWindow());
+        for (int i = 0; i < 4; i++) {
+            assertThat(facade.executeWithFallback("inventory", () -> {
+                throw new IllegalStateException("down");
+            }, () -> "cached")).isEqualTo("cached");
+        }
+        assertThat(facade.getState("inventory")).isEqualTo(CircuitBreakerService.State.OPEN);
+
+        AtomicInteger calls = new AtomicInteger();
+        assertThat(facade.executeWithFallback("inventory", () -> "live" + calls.incrementAndGet(), () -> "cached"))
+                .isEqualTo("cached");
+        assertThat(calls).hasValue(0);
+
+        facade.reset("inventory");
+        assertThat(facade.getState("inventory")).isEqualTo(CircuitBreakerService.State.CLOSED);
     }
 }
