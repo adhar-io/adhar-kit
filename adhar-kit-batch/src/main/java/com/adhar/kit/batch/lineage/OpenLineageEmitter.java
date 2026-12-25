@@ -162,7 +162,6 @@ public class OpenLineageEmitter implements BatchRunObserver, SmartLifecycle, Dis
         LineageDatasets.Datasets datasets = job != null ? LineageDatasets.of(job, execution.getId())
                 : LineageDatasets.of(null, execution.getId());
         Pending pending = new Pending(type, ZonedDateTime.now(clock), jobName, execution.getId(), datasets, failure);
-        if (pending != null) { transport.emit(event(pending)); count(SENT); return; }
         while (!queue.offer(pending)) {
             if (queue.poll() != null) {
                 count(DROPPED);

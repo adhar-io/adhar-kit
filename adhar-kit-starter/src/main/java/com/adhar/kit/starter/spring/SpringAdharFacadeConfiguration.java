@@ -42,10 +42,9 @@ public class SpringAdharFacadeConfiguration {
         AdharModuleAccess moduleAccess = moduleAccessProvider.getIfAvailable(() -> AdharModuleAccess.ALL_ENABLED);
         AdharFacade facade = AdharFacade.getInstance(moduleAccess);
 
-        // On Spring Boot the tracing/resilience singleton factories cannot build
-        // their framework adapters (those need injected infrastructure), so wire
-        // the Spring adapters here - otherwise getTracing()/getResilience() and
-        // the traced()/resilient()/safe() shortcuts would throw.
+        // Hand Spring's Tracer and CircuitBreakerRegistry to the facade, so spans join the
+        // application's traces and breakers use resilience4j.circuitbreaker.* - without them the
+        // facade falls back to GlobalOpenTelemetry and a registry with Resilience4j's defaults.
         tracerProvider.ifAvailable(tracer -> facade.setTracing(
                 new com.adhar.kit.tracing.TracingFacade(
                         new com.adhar.kit.tracing.spring.SpringTracingAdapter(tracer))));
